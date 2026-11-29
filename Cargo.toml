@@ -43,3 +43,8 @@ notify = "8"
 quick-xml = "0.41"
 fluent-bundle = "0.15"
 unic-langid = "0.9"
+tokio = { version = "1", features = ["full"] }
+zbus = "6.5.0"
+pipewire = "0.10.1"
+rustfft = "6"
+sysinfo = "0.33"

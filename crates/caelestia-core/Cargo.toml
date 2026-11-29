@@ -9,5 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-caelestia-config = { path = "../caelestia-config" }
+pipewire.workspace = true
+rustfft.workspace = true
+sysinfo.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+zbus.workspace = true
