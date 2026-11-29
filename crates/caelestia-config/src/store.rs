@@ -116,3 +116,41 @@ impl ConfigStore {
         Ok(watcher)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ConfigStore;
+
+    #[test]
+    fn config_toml_lifecycle_create_update_and_parse() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("config.toml");
+        let store = ConfigStore::from_path(&path);
+
+        // 1. Missing file returns defaults and does not auto-create config.toml.
+        let (mut cfg, report) = store.load_or_default()?;
+        assert!(!path.exists());
+        assert!(report.is_empty());
+        assert_eq!(cfg.bar.position, "bottom");
+
+        // 2. Saving & updating settings writes and reflects changes in config.toml.
+        cfg.bar.position = "top".to_string();
+        cfg.osd.hide_delay = 3500;
+        cfg.appearance.font.body.family = "Inter".to_string();
+        store.save_atomic(&cfg)?;
+        assert!(path.exists());
+
+        let raw = std::fs::read_to_string(&path)?;
+        assert!(raw.contains("position = \"top\""));
+        assert!(raw.contains("hide_delay = 3500"));
+        assert!(raw.contains("family = \"Inter\""));
+
+        // 3. Reloading parses the updated TOML values accurately with zero quarantine.
+        let (reloaded, reload_report) = store.load_or_default()?;
+        assert!(reload_report.is_empty());
+        assert_eq!(reloaded.bar.position, "top");
+        assert_eq!(reloaded.osd.hide_delay, 3500);
+        assert_eq!(reloaded.appearance.font.body.family, "Inter");
+        Ok(())
+    }
+}
