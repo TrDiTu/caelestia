@@ -180,3 +180,40 @@ fn wave1_components_construct_without_panic() {
         Some(()),
     );
 }
+
+#[test]
+fn wave2_custom_components_construct_without_panic() {
+    use caelestia_ui::components::*;
+
+    let theme = UiTheme::fallback();
+
+    let _clip = clipping_rect::<()>(
+        &theme,
+        styled_text::<()>(&theme, "Clip", theme.body_size_px(), theme.on_surface()),
+        theme.surface_container(),
+        theme.tokens.rounding_medium,
+    );
+    let _sl = state_layer(
+        &theme,
+        styled_text::<()>(&theme, "Tap", theme.body_size_px(), theme.on_surface()),
+        theme.tokens.rounding_small,
+        Some(()),
+    );
+    let _sw = m3_switch(&theme, true, Some(()));
+    let _sli = m3_slider(&theme, 0.0..=100.0, 68.0, |_| ());
+    let _fs = filled_slider(&theme, "volume_up", 0.0..=100.0, 65.0, 140.0, |_| ());
+    let _sr = slider_row(&theme, "Brightness", "68%", 0.0..=100.0, 68.0, |_| ());
+    let _pb = m3_progress_bar::<()>(&theme, 0.68, 8.0);
+    let _cp = circular_progress::<()>(&theme, 0.72, 48.0, 5.0);
+    let _ci = circular_indicator::<()>(&theme, 0.5, 42.0, 4.0);
+    let _li = loading_indicator::<()>(&theme, 44.0, 0.0);
+    let _sb = m3_spin_box(&theme, "Scale", "1.0", 0.5..=2.0, 1.0, |_| (), |_| ());
+    let _tf = m3_text_field(&theme, "Username", "Enter", "ladybug", None, |_| ());
+    let _tr = toggle_row(&theme, "Blur", Some("Enable blur"), true, Some(()));
+    let _ar = app_stream_row(&theme, "Firefox", 0.75, |_| ());
+    let _mn = m3_menu(
+        &theme,
+        vec![m3_menu_item(&theme, Some("edit"), "Rename", Some(()))],
+        180.0,
+    );
+}

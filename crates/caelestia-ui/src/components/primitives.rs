@@ -3,7 +3,7 @@
 use iced_core::text::Shaping;
 use iced_core::{Border, Color, Element, Length, Padding};
 use iced_wgpu::Renderer;
-use iced_widget::{column, container, text};
+use iced_widget::{button, column, container, stack, text};
 
 use crate::theme::UiTheme;
 
@@ -29,6 +29,70 @@ pub fn styled_rect<'a, M: 'a>(
             ..Default::default()
         })
         .into()
+}
+
+/// Rounded clipping surface container (`StyledClippingRect.qml`).
+pub fn clipping_rect<'a, M: 'a>(
+    theme: &UiTheme,
+    content: impl Into<Element<'a, M, iced_core::Theme, Renderer>>,
+    background: Color,
+    radius: f32,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let on_surface = theme.on_surface();
+    container(content)
+        .clip(true)
+        .style(move |_t| container::Style {
+            background: Some(background.into()),
+            text_color: Some(on_surface),
+            border: Border {
+                radius: radius.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// Interactive Material 3 hover/press state-layer overlay (`StateLayer.qml`).
+pub fn state_layer<'a, M: Clone + 'a>(
+    theme: &UiTheme,
+    content: impl Into<Element<'a, M, iced_core::Theme, Renderer>>,
+    radius: f32,
+    on_press: Option<M>,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let base_tint = theme.on_surface();
+    let overlay_btn = button(
+        iced_widget::Space::new()
+            .width(Length::Fill)
+            .height(Length::Fill),
+    )
+    .style(move |_t, status| {
+        let alpha = match status {
+            button::Status::Pressed => 0.14,
+            button::Status::Hovered => 0.08,
+            _ => 0.0,
+        };
+        button::Style {
+            background: (alpha > 0.0).then_some(
+                Color {
+                    a: alpha,
+                    ..base_tint
+                }
+                .into(),
+            ),
+            border: Border {
+                radius: radius.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    });
+    let hit: Element<'a, M, iced_core::Theme, Renderer> = if let Some(msg) = on_press {
+        overlay_btn.on_press(msg).into()
+    } else {
+        overlay_btn.into()
+    };
+    stack![content.into(), hit].into()
 }
 
 /// Theme-aware text primitive (`StyledText.qml`).

@@ -2,7 +2,7 @@
 
 use iced_core::{Alignment, Border, Color, Element, Length, Padding};
 use iced_wgpu::Renderer;
-use iced_widget::{checkbox, container, radio, row, text_input};
+use iced_widget::{Space, checkbox, column, container, radio, row, stack, text, text_input};
 
 use crate::components::primitives::material_icon;
 use crate::theme::UiTheme;
@@ -143,4 +143,90 @@ pub fn search_bar<'a, M: Clone + 'a>(
         ..Default::default()
     })
     .into()
+}
+
+/// Outlined Material 3 text field with notched floating label and optional error text (`StyledTextField.qml`).
+pub fn m3_text_field<'a, M: Clone + 'a>(
+    theme: &UiTheme,
+    label: &'a str,
+    placeholder: &'a str,
+    value: &'a str,
+    error_text: Option<&'a str>,
+    on_input: impl Fn(String) -> M + 'a,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let is_error = error_text.is_some_and(|e| !e.is_empty());
+    let border_col = if is_error {
+        theme.error()
+    } else {
+        theme.outline()
+    };
+    let label_col = if is_error {
+        theme.error()
+    } else {
+        theme.on_surface_variant()
+    };
+    let bg_surface = theme.surface();
+    let on_surface = theme.on_surface();
+    let primary = theme.primary();
+    let radius = theme.tokens.rounding_small;
+
+    let input = text_input(placeholder, value)
+        .on_input(on_input)
+        .font(theme.sans_font())
+        .size(theme.body_size_px())
+        .padding(Padding::from([
+            theme.tokens.padding_small,
+            theme.tokens.padding_medium,
+        ]))
+        .style(move |_t, _status| text_input::Style {
+            background: Color::TRANSPARENT.into(),
+            border: Border::default(),
+            icon: label_col,
+            placeholder: label_col,
+            value: on_surface,
+            selection: Color { a: 0.3, ..primary },
+        });
+
+    let boxed = column![
+        Space::new().height(8.0),
+        container(input)
+            .width(Length::Fill)
+            .padding(Padding::from([4.0, 4.0]))
+            .style(move |_t| container::Style {
+                border: Border {
+                    color: border_col,
+                    width: 1.0,
+                    radius: radius.into(),
+                },
+                ..Default::default()
+            }),
+    ];
+
+    let notch = row![
+        Space::new().width(12.0),
+        container(
+            text(label)
+                .font(theme.sans_font())
+                .size(theme.small_size_px())
+                .color(label_col),
+        )
+        .padding(Padding::from([0.0, 4.0]))
+        .style(move |_t| container::Style {
+            background: Some(bg_surface.into()),
+            ..Default::default()
+        }),
+    ];
+
+    let mut col = column![stack![boxed, notch]].spacing(4.0);
+    if let Some(err) = error_text
+        && !err.is_empty()
+    {
+        col = col.push(
+            text(err)
+                .font(theme.sans_font())
+                .size(theme.small_size_px())
+                .color(theme.error()),
+        );
+    }
+    col.into()
 }

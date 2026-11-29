@@ -4,6 +4,8 @@ use iced_core::{Alignment, Border, Element, Length, Padding};
 use iced_wgpu::Renderer;
 use iced_widget::{button, column, container, mouse_area, row, scrollable, text, tooltip};
 
+use crate::components::controls::{m3_slider, m3_switch};
+use crate::components::effects::m3_shadow;
 use crate::components::primitives::material_icon;
 use crate::theme::UiTheme;
 
@@ -190,4 +192,94 @@ pub fn m3_scrollbar_style(theme: &UiTheme) -> scrollable::Style {
             icon: scroller_bg,
         },
     }
+}
+
+/// Settings row with an embedded [`m3_switch`] (`ToggleRow.qml`).
+pub fn toggle_row<'a, M: Clone + 'a>(
+    theme: &UiTheme,
+    title: &'a str,
+    subtitle: Option<&'a str>,
+    checked: bool,
+    on_toggle: Option<M>,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    list_row(
+        theme,
+        title,
+        subtitle,
+        Some(m3_switch(theme, checked, on_toggle)),
+    )
+}
+
+/// Audio stream volume row with app icon + [`m3_slider`] (`AppStreamRow.qml`).
+pub fn app_stream_row<'a, M: Clone + 'a>(
+    theme: &UiTheme,
+    app_name: &'a str,
+    volume: f32,
+    on_change: impl Fn(f32) -> M + 'a,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let surface = theme.surface_container();
+    let radius = theme.tokens.rounding_medium;
+    let pct = format!("{}%", (volume * 100.0).round() as i32);
+
+    container(
+        column![
+            row![
+                material_icon(theme, "volume_up", theme.body_size_px(), theme.primary()),
+                text(app_name)
+                    .font(theme.sans_font())
+                    .size(theme.body_size_px())
+                    .color(theme.on_surface())
+                    .width(Length::Fill),
+                text(pct)
+                    .font(theme.sans_font())
+                    .size(theme.small_size_px())
+                    .color(theme.on_surface_variant()),
+            ]
+            .spacing(theme.tokens.spacing_small)
+            .align_y(Alignment::Center),
+            m3_slider(theme, 0.0..=1.0, volume, on_change),
+        ]
+        .spacing(theme.tokens.spacing_extra_small),
+    )
+    .width(Length::Fill)
+    .padding(Padding::from([
+        theme.tokens.padding_small,
+        theme.tokens.padding_medium,
+    ]))
+    .style(move |_t| container::Style {
+        background: Some(surface.into()),
+        border: Border {
+            radius: radius.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .into()
+}
+
+/// Elevated Material 3 popup menu container (`Menu.qml`).
+pub fn m3_menu<'a, M: 'a>(
+    theme: &UiTheme,
+    items: Vec<Element<'a, M, iced_core::Theme, Renderer>>,
+    width_px: f32,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let surface = theme.surface_container();
+    let outline = theme.outline_variant();
+    let radius = theme.tokens.rounding_medium;
+    let shadow = m3_shadow(theme, 3);
+
+    container(column(items).spacing(2.0).width(Length::Fill))
+        .width(Length::Fixed(width_px))
+        .padding(theme.tokens.padding_extra_small)
+        .style(move |_t| container::Style {
+            background: Some(surface.into()),
+            border: Border {
+                color: outline,
+                width: 1.0,
+                radius: radius.into(),
+            },
+            shadow,
+            ..Default::default()
+        })
+        .into()
 }
