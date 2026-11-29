@@ -333,6 +333,11 @@ dependencies = [
  "caelestia-config",
  "caelestia-core",
  "clap",
+ "dirs",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

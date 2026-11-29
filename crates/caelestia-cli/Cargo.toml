@@ -17,3 +17,8 @@ anyhow.workspace = true
 caelestia-config = { path = "../caelestia-config" }
 caelestia-core = { path = "../caelestia-core" }
 clap.workspace = true
+dirs.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
