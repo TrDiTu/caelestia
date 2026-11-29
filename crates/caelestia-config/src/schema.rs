@@ -1,10 +1,10 @@
-//! Typed `shell.json` configuration schemas matching `shell/plugin/src/Caelestia/Config/`.
+//! Typed `config.toml` configuration schemas for Caelestia.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// Root configuration serialized at `~/.config/caelestia/shell.json`.
+/// Root configuration serialized at `~/.config/caelestia/config.toml`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct ConfigRoot {
@@ -16,7 +16,6 @@ pub struct ConfigRoot {
     pub bar: BarConfig,
     pub border: BorderConfig,
     pub dashboard: DashboardConfig,
-    #[serde(rename = "dockPanel")]
     pub dock_panel: DockConfig,
     pub general: GeneralConfig,
     pub launcher: LauncherConfig,
@@ -29,7 +28,6 @@ pub struct ConfigRoot {
     pub services: ServiceConfig,
     pub session: SessionConfig,
     pub sidebar: SidebarConfig,
-    #[serde(rename = "tabSwitch")]
     pub tab_switch: TabSwitchConfig,
     pub utilities: UtilitiesConfig,
     pub winfo: WInfoConfig,
@@ -65,7 +63,7 @@ impl Default for ConfigRoot {
     }
 }
 
-/// Top-level keys recognized in `shell.json`.
+/// Top-level keys recognized in `config.toml`.
 pub const KNOWN_ROOT_KEYS: &[&str] = &[
     "enabled",
     "ai",
@@ -75,7 +73,7 @@ pub const KNOWN_ROOT_KEYS: &[&str] = &[
     "bar",
     "border",
     "dashboard",
-    "dockPanel",
+    "dock_panel",
     "general",
     "launcher",
     "lock",
@@ -87,7 +85,7 @@ pub const KNOWN_ROOT_KEYS: &[&str] = &[
     "services",
     "session",
     "sidebar",
-    "tabSwitch",
+    "tab_switch",
     "utilities",
     "winfo",
 ];
@@ -96,24 +94,15 @@ pub const KNOWN_ROOT_KEYS: &[&str] = &[
 #[serde(default)]
 pub struct GeneralConfig {
     pub logo: String,
-    #[serde(rename = "showOverFullscreen")]
     pub show_over_fullscreen: bool,
     pub language: String,
-    #[serde(rename = "debugLogs")]
     pub debug_logs: bool,
-    #[serde(rename = "checkUpdates")]
     pub check_updates: bool,
-    #[serde(rename = "magicLampEnabled")]
     pub magic_lamp_enabled: bool,
-    #[serde(rename = "caelestiaMode")]
     pub caelestia_mode: bool,
-    #[serde(rename = "krohnkiteEnabled")]
     pub krohnkite_enabled: bool,
-    #[serde(rename = "krohnkiteLastLayout")]
     pub krohnkite_last_layout: String,
     pub apps: BTreeMap<String, Vec<String>>,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for GeneralConfig {
@@ -129,7 +118,6 @@ impl Default for GeneralConfig {
             krohnkite_enabled: false,
             krohnkite_last_layout: "BTree".to_string(),
             apps: BTreeMap::new(),
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -139,15 +127,12 @@ impl Default for GeneralConfig {
 pub struct FontStyleConfig {
     pub family: String,
     pub size: Option<f64>,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct AppearanceFontConfig {
     pub scale: f64,
-    #[serde(rename = "followSystemScale")]
     pub follow_system_scale: bool,
     pub headline: FontStyleConfig,
     pub title: FontStyleConfig,
@@ -157,8 +142,6 @@ pub struct AppearanceFontConfig {
     pub icon: FontStyleConfig,
     pub clock: String,
     pub workspaces: String,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for AppearanceFontConfig {
@@ -173,36 +156,11 @@ impl Default for AppearanceFontConfig {
             mono: FontStyleConfig::default(),
             icon: FontStyleConfig {
                 family: "Material Symbols Rounded".to_string(),
-                ..FontStyleConfig::default()
+                size: None,
             },
             clock: "Rubik".to_string(),
             workspaces: "Rubik".to_string(),
-            extra: BTreeMap::new(),
         }
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum ScaleOrScalar {
-    Scalar(f64),
-    Obj {
-        #[serde(default = "default_one")]
-        scale: f64,
-    },
-}
-
-const fn default_one() -> f64 {
-    1.0
-}
-
-fn deserialize_scale_or_f64<'de, D>(deserializer: D) -> Result<f64, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    match ScaleOrScalar::deserialize(deserializer)? {
-        ScaleOrScalar::Scalar(v) => Ok(v),
-        ScaleOrScalar::Obj { scale } => Ok(scale),
     }
 }
 
@@ -210,16 +168,11 @@ where
 #[serde(default)]
 pub struct AppearanceAnimConfig {
     pub enabled: bool,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for AppearanceAnimConfig {
     fn default() -> Self {
-        Self {
-            enabled: true,
-            extra: BTreeMap::new(),
-        }
+        Self { enabled: true }
     }
 }
 
@@ -229,8 +182,6 @@ pub struct AppearanceTransparencyConfig {
     pub enabled: bool,
     pub base: f64,
     pub layers: f64,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for AppearanceTransparencyConfig {
@@ -239,7 +190,6 @@ impl Default for AppearanceTransparencyConfig {
             enabled: true,
             base: 0.85,
             layers: 0.4,
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -247,25 +197,17 @@ impl Default for AppearanceTransparencyConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct AppearanceConfig {
-    #[serde(rename = "deformScale")]
     pub deform_scale: f64,
-    #[serde(deserialize_with = "deserialize_scale_or_f64")]
     pub rounding: f64,
-    #[serde(deserialize_with = "deserialize_scale_or_f64")]
     pub spacing: f64,
-    #[serde(deserialize_with = "deserialize_scale_or_f64")]
     pub padding: f64,
     pub font: AppearanceFontConfig,
     pub anim: AppearanceAnimConfig,
     pub transparency: AppearanceTransparencyConfig,
-    #[serde(rename = "pitchBlack")]
     pub pitch_black: bool,
     pub islands: bool,
     pub blur: bool,
-    #[serde(rename = "blurMask")]
     pub blur_mask: bool,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for AppearanceConfig {
@@ -282,7 +224,6 @@ impl Default for AppearanceConfig {
             islands: false,
             blur: false,
             blur_mask: true,
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -291,26 +232,16 @@ impl Default for AppearanceConfig {
 #[serde(default)]
 pub struct OsdConfig {
     pub enabled: bool,
-    #[serde(rename = "showOnHover")]
     pub show_on_hover: bool,
-    #[serde(rename = "hideDelay")]
     pub hide_delay: u32,
-    #[serde(rename = "hoverThickness")]
     pub hover_thickness: f64,
-    #[serde(rename = "hoverWidth")]
     pub hover_width: f64,
-    #[serde(rename = "enableBrightness")]
     pub enable_brightness: bool,
-    #[serde(rename = "enableMicrophone")]
     pub enable_microphone: bool,
-    #[serde(rename = "enableVolume")]
     pub enable_volume: bool,
     pub style: String,
     pub position: String,
-    #[serde(rename = "showInFullscreen")]
     pub show_in_fullscreen: bool,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for OsdConfig {
@@ -327,7 +258,6 @@ impl Default for OsdConfig {
             style: "default".to_string(),
             position: "bottom".to_string(),
             show_in_fullscreen: true,
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -337,21 +267,14 @@ impl Default for OsdConfig {
 pub struct BarConfig {
     pub enabled: bool,
     pub scale: f64,
-    #[serde(rename = "previewScale")]
     pub preview_scale: f64,
     pub persistent: bool,
     pub islands: bool,
-    #[serde(rename = "dodgeWindows")]
     pub dodge_windows: bool,
-    #[serde(rename = "dodgeFocusedOnly")]
     pub dodge_focused_only: bool,
-    #[serde(rename = "showOnHover")]
     pub show_on_hover: bool,
-    #[serde(rename = "dragThreshold")]
     pub drag_threshold: i32,
     pub position: String,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for BarConfig {
@@ -367,7 +290,6 @@ impl Default for BarConfig {
             show_on_hover: true,
             drag_threshold: 20,
             position: "bottom".to_string(),
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -378,36 +300,23 @@ pub struct DockConfig {
     pub enabled: bool,
     pub persistent: bool,
     pub islands: bool,
-    #[serde(rename = "dodgeWindows")]
     pub dodge_windows: bool,
-    #[serde(rename = "dodgeFocusedOnly")]
     pub dodge_focused_only: bool,
-    #[serde(rename = "autoHideDelay")]
     pub auto_hide_delay: u32,
     pub position: String,
     pub alignment: String,
     pub size: f64,
-    #[serde(rename = "iconSize")]
     pub icon_size: f64,
-    #[serde(rename = "floatingMargin")]
     pub floating_margin: f64,
     pub padding: f64,
     pub spacing: f64,
-    #[serde(rename = "reserveSpace")]
     pub reserve_space: bool,
-    #[serde(rename = "showOnHover")]
     pub show_on_hover: bool,
-    #[serde(rename = "fixedLength")]
     pub fixed_length: bool,
     pub length: f64,
-    #[serde(rename = "labelMode")]
     pub label_mode: String,
-    #[serde(rename = "fixedLabelWidth")]
     pub fixed_label_width: bool,
-    #[serde(rename = "pinnedApps")]
     pub pinned_apps: Vec<String>,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for DockConfig {
@@ -433,7 +342,6 @@ impl Default for DockConfig {
             label_mode: "none".to_string(),
             fixed_label_width: false,
             pinned_apps: vec!["firefox".to_string(), "org.kde.dolphin".to_string()],
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -441,28 +349,16 @@ impl Default for DockConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct ServiceConfig {
-    #[serde(rename = "maxVolume")]
     pub max_volume: f64,
-    #[serde(rename = "weatherLocation")]
     pub weather_location: String,
-    #[serde(rename = "useFahrenheit")]
     pub use_fahrenheit: bool,
-    #[serde(rename = "useTwelveHourClock")]
     pub use_twelve_hour_clock: bool,
-    #[serde(rename = "clockFormat")]
     pub clock_format: String,
-    #[serde(rename = "defaultPlayer")]
     pub default_player: String,
-    #[serde(rename = "gpuType")]
     pub gpu_type: String,
-    #[serde(rename = "smartScheme")]
     pub smart_scheme: bool,
-    #[serde(rename = "lyricsArabicFont")]
     pub lyrics_arabic_font: String,
-    #[serde(rename = "romanizeIndicLyrics")]
     pub romanize_indic_lyrics: bool,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for ServiceConfig {
@@ -478,7 +374,6 @@ impl Default for ServiceConfig {
             smart_scheme: true,
             lyrics_arabic_font: String::new(),
             romanize_indic_lyrics: false,
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -489,8 +384,6 @@ pub struct BorderConfig {
     pub thickness: i32,
     pub rounding: i32,
     pub smoothing: i32,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for BorderConfig {
@@ -499,7 +392,6 @@ impl Default for BorderConfig {
             thickness: 10,
             rounding: 25,
             smoothing: 20,
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -510,27 +402,16 @@ pub struct NotifsConfig {
     pub expire: bool,
     pub fullscreen: String,
     pub monitor: String,
-    #[serde(rename = "defaultExpireTimeout")]
     pub default_expire_timeout: u32,
-    #[serde(rename = "fullscreenExpireTimeout")]
     pub fullscreen_expire_timeout: u32,
-    #[serde(rename = "clearThreshold")]
     pub clear_threshold: f64,
-    #[serde(rename = "expandThreshold")]
     pub expand_threshold: i32,
-    #[serde(rename = "actionOnClick")]
     pub action_on_click: bool,
-    #[serde(rename = "groupPreviewNum")]
     pub group_preview_num: usize,
-    #[serde(rename = "openExpanded")]
     pub open_expanded: bool,
     pub position: String,
-    #[serde(rename = "maxPopups")]
     pub max_popups: usize,
-    #[serde(rename = "maxNotifs")]
     pub max_notifs: usize,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for NotifsConfig {
@@ -549,7 +430,6 @@ impl Default for NotifsConfig {
             position: "auto".to_string(),
             max_popups: 8,
             max_notifs: 50,
-            extra: BTreeMap::new(),
         }
     }
 }
@@ -560,7 +440,7 @@ macro_rules! section_stub {
         #[serde(default)]
         pub struct $name {
             #[serde(flatten)]
-            pub fields: BTreeMap<String, serde_json::Value>,
+            pub fields: BTreeMap<String, toml::Value>,
         }
     };
 }
@@ -585,26 +465,33 @@ mod tests {
     use super::ConfigRoot;
 
     #[test]
-    fn parses_nested_appearance_font_and_scale_objects() -> Result<(), serde_json::Error> {
-        let json = r#"{
-            "appearance": {
-                "rounding": { "scale": 1.25 },
-                "padding": 1.1,
-                "font": {
-                    "scale": 1.15,
-                    "followSystemScale": false,
-                    "body": { "family": "Inter" },
-                    "title": { "family": "" }
-                }
-            }
-        }"#;
-        let cfg: ConfigRoot = serde_json::from_str(json)?;
+    fn parses_native_toml_config_and_roundtrips() -> Result<(), Box<dyn std::error::Error>> {
+        let raw = r#"
+[appearance]
+rounding = 1.25
+padding = 1.1
+
+[appearance.font]
+scale = 1.15
+follow_system_scale = false
+
+[appearance.font.body]
+family = "Inter"
+
+[bar]
+position = "top"
+"#;
+        let cfg: ConfigRoot = toml::from_str(raw)?;
         assert!((cfg.appearance.rounding - 1.25).abs() < f64::EPSILON);
         assert!((cfg.appearance.padding - 1.1).abs() < f64::EPSILON);
         assert!((cfg.appearance.font.scale - 1.15).abs() < f64::EPSILON);
         assert!(!cfg.appearance.font.follow_system_scale);
         assert_eq!(cfg.appearance.font.body.family, "Inter");
-        assert_eq!(cfg.appearance.font.title.family, "");
+        assert_eq!(cfg.bar.position, "top");
+
+        let serialized = toml::to_string_pretty(&cfg)?;
+        let reparsed: ConfigRoot = toml::from_str(&serialized)?;
+        assert_eq!(cfg, reparsed);
         Ok(())
     }
 }

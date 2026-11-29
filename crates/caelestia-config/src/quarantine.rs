@@ -1,15 +1,17 @@
-//! Corrupt/unknown key quarantine for `shell.json`, mirroring `Settings/quarantine.cpp`.
+//! Corrupt/unknown key quarantine for `config.toml`, mirroring `Settings/quarantine.cpp`.
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use tempfile::NamedTempFile;
+use toml::Value;
 
 use crate::ConfigError;
 use crate::schema::{ConfigRoot, KNOWN_ROOT_KEYS};
 
-/// Report of keys or sections quarantined during `shell.json` parsing.
+/// Report of keys or sections quarantined during `config.toml` parsing.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct QuarantineReport {
     pub unknown_root_keys: BTreeMap<String, Value>,
@@ -23,53 +25,53 @@ impl QuarantineReport {
     }
 }
 
-/// Parses `raw_json` into [`ConfigRoot`], moving unknown root keys or malformed sections
+/// Parses `raw_toml` into [`ConfigRoot`], moving unknown root keys or malformed sections
 /// into [`QuarantineReport`] instead of failing startup.
-pub fn parse_and_quarantine(raw_json: &str) -> Result<(ConfigRoot, QuarantineReport), ConfigError> {
-    let parsed: Value = serde_json::from_str(raw_json)?;
-    let Value::Object(mut obj) = parsed else {
+pub fn parse_and_quarantine(raw_toml: &str) -> Result<(ConfigRoot, QuarantineReport), ConfigError> {
+    let parsed: Value = toml::from_str(raw_toml)?;
+    let Value::Table(mut table) = parsed else {
         let mut report = QuarantineReport::default();
         report.invalid_sections.insert("$root".to_string(), parsed);
         return Ok((ConfigRoot::default(), report));
     };
 
     let mut report = QuarantineReport::default();
-    let unknown_keys: Vec<String> = obj
+    let unknown_keys: Vec<String> = table
         .keys()
         .filter(|k| !KNOWN_ROOT_KEYS.contains(&k.as_str()))
         .cloned()
         .collect();
 
     for k in unknown_keys {
-        if let Some(val) = obj.remove(&k) {
+        if let Some(val) = table.remove(&k) {
             report.unknown_root_keys.insert(k, val);
         }
     }
 
     // Attempt full deserialization; if a typed section fails, quarantine only the bad section.
-    let sanitized = Value::Object(obj.clone());
-    match serde_json::from_value::<ConfigRoot>(sanitized) {
+    let sanitized = Value::Table(table.clone());
+    match ConfigRoot::deserialize(sanitized) {
         Ok(cfg) => Ok((cfg, report)),
         Err(_) => {
-            let keys: Vec<String> = obj.keys().cloned().collect();
+            let keys: Vec<String> = table.keys().cloned().collect();
             for key in keys {
-                let mut probe = serde_json::Map::new();
-                if let Some(val) = obj.get(&key) {
+                let mut probe = toml::map::Map::new();
+                if let Some(val) = table.get(&key) {
                     probe.insert(key.clone(), val.clone());
-                    if serde_json::from_value::<ConfigRoot>(Value::Object(probe)).is_err()
-                        && let Some(bad) = obj.remove(&key)
+                    if ConfigRoot::deserialize(Value::Table(probe)).is_err()
+                        && let Some(bad) = table.remove(&key)
                     {
                         report.invalid_sections.insert(key, bad);
                     }
                 }
             }
-            let cfg = serde_json::from_value::<ConfigRoot>(Value::Object(obj))?;
+            let cfg = ConfigRoot::deserialize(Value::Table(table))?;
             Ok((cfg, report))
         }
     }
 }
 
-/// Writes non-empty quarantine entries next to `shell.json` (`shell.quarantine.json`).
+/// Atomically writes non-empty quarantine entries next to `config.toml` (`config.quarantine.toml`).
 pub fn write_quarantine_file(
     quarantine_path: &Path,
     report: &QuarantineReport,
@@ -77,10 +79,15 @@ pub fn write_quarantine_file(
     if report.is_empty() {
         return Ok(());
     }
-    if let Some(parent) = quarantine_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let json = serde_json::to_string_pretty(report)?;
-    std::fs::write(quarantine_path, json)?;
+    let parent = quarantine_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let payload = toml::to_string_pretty(report)?;
+    let mut tmp = NamedTempFile::new_in(parent)?;
+    tmp.write_all(payload.as_bytes())?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(quarantine_path).map_err(|err| err.error)?;
     Ok(())
 }

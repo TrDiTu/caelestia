@@ -22,6 +22,12 @@ pub enum ConfigError {
     Io(#[from] std::io::Error),
     #[error("JSON parse/serialize error: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("TOML parse error: {0}")]
+    TomlDe(#[from] toml::de::Error),
+    #[error("TOML serialize error: {0}")]
+    TomlSer(#[from] toml::ser::Error),
+    #[error("config file exceeds maximum size ({size} > {max} bytes)")]
+    FileTooLarge { size: u64, max: u64 },
     #[error("file watcher error: {0}")]
     Watch(#[from] notify::Error),
     #[error("XML parse error: {0}")]
@@ -41,16 +47,19 @@ mod tests {
     #[test]
     fn quarantine_isolates_unknown_keys_and_bad_sections() -> Result<(), Box<dyn std::error::Error>>
     {
-        let raw = r#"{
-            "unknownLegacyKey": 42,
-            "osd": { "enabled": false, "style": "pill" },
-            "bar": "corrupt-not-an-object"
-        }"#;
+        let raw = r#"
+unknown_legacy_key = 42
+bar = "corrupt-not-a-table"
+
+[osd]
+enabled = false
+style = "pill"
+"#;
 
         let (cfg, report) = parse_and_quarantine(raw)?;
         assert!(!cfg.osd.enabled);
         assert_eq!(cfg.osd.style, "pill");
-        assert!(report.unknown_root_keys.contains_key("unknownLegacyKey"));
+        assert!(report.unknown_root_keys.contains_key("unknown_legacy_key"));
         assert!(report.invalid_sections.contains_key("bar"));
         Ok(())
     }
