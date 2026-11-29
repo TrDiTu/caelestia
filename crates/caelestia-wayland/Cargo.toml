@@ -5,8 +5,29 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+todo = "deny"
+unimplemented = "deny"
+redundant_clone = "warn"
 
 [dependencies]
+calloop.workspace = true
+calloop-wayland-source.workspace = true
+futures.workspace = true
+iced_core.workspace = true
+iced_graphics.workspace = true
+iced_runtime.workspace = true
+iced_wgpu.workspace = true
+raw-window-handle.workspace = true
+smithay-client-toolkit.workspace = true
 thiserror.workspace = true
+wayland-client.workspace = true
+wayland-protocols.workspace = true
+wayland-protocols-wlr.workspace = true
+wgpu.workspace = true
