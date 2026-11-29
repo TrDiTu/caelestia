@@ -1,5 +1,6 @@
 //! Zero-fork Wayland <-> `iced_wgpu` layer-shell bridge and KWin protocol integration.
 
+mod events;
 mod input;
 pub mod kwin;
 mod runner;
@@ -10,12 +11,13 @@ use thiserror::Error;
 
 pub const CRATE_NAME: &str = "caelestia-wayland";
 
+pub use events::BridgeHandle;
 pub use iced_core::Element;
 pub use iced_wgpu::Renderer;
 pub use input::{translate_key_event, translate_modifiers, translate_pointer_event};
 pub use runner::run_bridge;
 pub use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
-pub use surface::{BlurRect, LayerSurfaceSpec, OutputTarget, SurfaceId};
+pub use surface::{BlurRect, InputRect, LayerSurfaceSpec, OutputTarget, SurfaceId};
 
 /// Commands returned by [`ShellProgram::update`] to mutate bridge surfaces or exit.
 #[derive(Debug, Clone)]
@@ -25,6 +27,16 @@ pub enum BridgeCommand {
         id: SurfaceId,
         regions: Vec<BlurRect>,
         visible: bool,
+    },
+    UpdateInputRegion {
+        id: SurfaceId,
+        regions: Option<Vec<InputRect>>,
+    },
+    UpdateGeometry {
+        id: SurfaceId,
+        size: (u32, u32),
+        margin: (i32, i32, i32, i32),
+        exclusive_zone: i32,
     },
     RequestRedraw(SurfaceId),
     CloseSurface(SurfaceId),
@@ -37,6 +49,8 @@ pub trait ShellProgram {
     type Theme;
 
     fn boot(&mut self) -> Vec<LayerSurfaceSpec>;
+    /// Called once after `calloop` starts with a [`BridgeHandle`] for background wakeups.
+    fn on_boot(&mut self, _handle: BridgeHandle<Self::Message>) {}
     fn update(&mut self, msg: Self::Message) -> Vec<BridgeCommand>;
     fn theme(&self, surface: SurfaceId) -> Self::Theme;
     fn view(&self, surface: SurfaceId) -> Element<'_, Self::Message, Self::Theme, Renderer>;

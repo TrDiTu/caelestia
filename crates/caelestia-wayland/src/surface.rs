@@ -23,6 +23,15 @@ pub struct BlurRect {
     pub height: i32,
 }
 
+/// Logical pixel rectangle inside a surface that accepts pointer/touch input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InputRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
 /// Target monitor selection for a layer-shell surface.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum OutputTarget {
@@ -47,6 +56,8 @@ pub struct LayerSurfaceSpec {
     pub namespace: String,
     pub visible: bool,
     pub blur_regions: Vec<BlurRect>,
+    /// `None` accepts input everywhere; `Some(rects)` restricts input to `rects` (empty = click-through).
+    pub input_regions: Option<Vec<InputRect>>,
 }
 
 impl Default for LayerSurfaceSpec {
@@ -63,8 +74,30 @@ impl Default for LayerSurfaceSpec {
             namespace: "caelestia-shell".to_string(),
             visible: true,
             blur_regions: Vec::new(),
+            input_regions: None,
         }
     }
+}
+
+/// Applies `wl_surface.set_input_region` (`None` = full surface, `Some(rects)` = masked).
+pub fn apply_input_regions(
+    compositor_state: &CompositorState,
+    wl_surface: &wl_surface::WlSurface,
+    regions: Option<&[InputRect]>,
+) {
+    let Some(rects) = regions else {
+        wl_surface.set_input_region(None);
+        return;
+    };
+    let Ok(region) = Region::new(compositor_state) else {
+        return;
+    };
+    for r in rects {
+        if r.width > 0 && r.height > 0 {
+            region.add(r.x, r.y, r.width, r.height);
+        }
+    }
+    wl_surface.set_input_region(Some(region.wl_region()));
 }
 
 /// Applies or clears selective `ext_background_effect_surface_v1` blur regions on a `wl_surface`.

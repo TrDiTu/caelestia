@@ -34,8 +34,11 @@ use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_s
 use wayland_client::{Connection, Proxy, QueueHandle};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
 
+use crate::events::BridgeHandle;
 use crate::input::{translate_key_event, translate_modifiers, translate_pointer_event};
-use crate::surface::{LayerSurfaceSpec, OutputTarget, SurfaceId, apply_blur_regions};
+use crate::surface::{
+    LayerSurfaceSpec, OutputTarget, SurfaceId, apply_blur_regions, apply_input_regions,
+};
 use crate::wsi::{WaylandSurfaceHandle, ensure_mangohud_disabled};
 use crate::{BridgeCommand, BridgeError, ShellProgram};
 
@@ -132,6 +135,13 @@ impl<P: ShellProgram + 'static> BridgeState<P> {
         layer_surface.set_exclusive_zone(spec.exclusive_zone);
         layer_surface.set_margin(spec.margin.0, spec.margin.1, spec.margin.2, spec.margin.3);
         layer_surface.set_keyboard_interactivity(spec.keyboard_interactivity);
+        if spec.input_regions.is_some() {
+            apply_input_regions(
+                &self.compositor_state,
+                layer_surface.wl_surface(),
+                spec.input_regions.as_deref(),
+            );
+        }
         layer_surface.commit();
 
         let id = spec.id;
@@ -166,6 +176,36 @@ impl<P: ShellProgram + 'static> BridgeState<P> {
                         entry.dirty = true;
                     }
                 }
+                BridgeCommand::UpdateInputRegion { id, regions } => {
+                    if let Some(entry) = self.surfaces.get_mut(&id) {
+                        entry.spec.input_regions = regions;
+                        apply_input_regions(
+                            &self.compositor_state,
+                            entry.layer_surface.wl_surface(),
+                            entry.spec.input_regions.as_deref(),
+                        );
+                        entry.layer_surface.commit();
+                    }
+                }
+                BridgeCommand::UpdateGeometry {
+                    id,
+                    size,
+                    margin,
+                    exclusive_zone,
+                } => {
+                    if let Some(entry) = self.surfaces.get_mut(&id) {
+                        entry.spec.size = size;
+                        entry.spec.margin = margin;
+                        entry.spec.exclusive_zone = exclusive_zone;
+                        entry.layer_surface.set_size(size.0, size.1);
+                        entry
+                            .layer_surface
+                            .set_margin(margin.0, margin.1, margin.2, margin.3);
+                        entry.layer_surface.set_exclusive_zone(exclusive_zone);
+                        entry.layer_surface.commit();
+                        entry.dirty = true;
+                    }
+                }
                 BridgeCommand::RequestRedraw(id) => {
                     if let Some(entry) = self.surfaces.get_mut(&id) {
                         entry.dirty = true;
@@ -175,9 +215,12 @@ impl<P: ShellProgram + 'static> BridgeState<P> {
                     if let Some(mut entry) = self.surfaces.remove(&id) {
                         let proto_id = entry.layer_surface.wl_surface().id().protocol_id();
                         self.wl_id_to_surface.remove(&proto_id);
+                        drop(entry.wgpu_surface.take());
+                        drop(entry.renderer.take());
                         if let Some(blur) = entry.blur_surface.take() {
                             blur.destroy();
                         }
+                        drop(entry.layer_surface);
                     }
                 }
                 BridgeCommand::Exit => {
@@ -354,6 +397,18 @@ pub fn run_bridge<P: ShellProgram + 'static>(mut program: P) -> Result<(), Bridg
     let mut event_loop: EventLoop<BridgeState<P>> = EventLoop::try_new()?;
     WaylandSource::new(conn, event_queue)
         .insert(event_loop.handle())
+        .map_err(|e| BridgeError::WaylandInsert(e.error.to_string()))?;
+
+    let (msg_tx, msg_rx) = calloop::channel::channel::<P::Message>();
+    state.program.on_boot(BridgeHandle::new(msg_tx));
+    event_loop
+        .handle()
+        .insert_source(msg_rx, |evt, _, state| {
+            if let calloop::channel::Event::Msg(msg) = evt {
+                let cmds = state.program.update(msg);
+                state.apply_commands(cmds);
+            }
+        })
         .map_err(|e| BridgeError::WaylandInsert(e.error.to_string()))?;
 
     while !state.should_exit {
