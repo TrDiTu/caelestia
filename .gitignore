@@ -23,3 +23,15 @@ run.sh
 
 caelestia-kde-plugins/
 wallpaper-selector/
+
+# Rust / Cargo build, cache, and profiling artifacts
+/target/
+/test-port
+**/*.rs.bk
+.sccache/
+*.profraw
+*.profdata
+perf.data*
+*.samply
+flamegraph.svg
+*.orig

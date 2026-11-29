@@ -1,0 +1,19 @@
+[package]
+name = "caelestia-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "caelestia"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+caelestia-config = { path = "../caelestia-config" }
+caelestia-core = { path = "../caelestia-core" }
+clap.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "caelestia-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+caelestia-config = { path = "../caelestia-config" }
+caelestia-core = { path = "../caelestia-core" }
+caelestia-wayland = { path = "../caelestia-wayland" }
+thiserror.workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "caelestia-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "caelestia-shell"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+caelestia-config = { path = "../caelestia-config" }
+caelestia-core = { path = "../caelestia-core" }
+caelestia-plugins = { path = "../caelestia-plugins" }
+caelestia-ui = { path = "../caelestia-ui" }
+caelestia-wayland = { path = "../caelestia-wayland" }
