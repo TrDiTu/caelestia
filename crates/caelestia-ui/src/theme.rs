@@ -1,22 +1,66 @@
 //! Material 3 (`Scheme` + `Tokens`) adapter to `iced_core::Color` and `iced_core::Theme`.
 
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
+
 use caelestia_config::schema::ConfigRoot;
 use caelestia_config::theme::{Scheme, Tokens};
-use iced_core::Color;
 use iced_core::theme::Palette;
+use iced_core::{Color, Font};
+
+fn intern_font_name(name: &str) -> &'static str {
+    static CACHE: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashSet::new()));
+    let Ok(mut guard) = cache.lock() else {
+        return "";
+    };
+    if let Some(&existing) = guard.get(name) {
+        return existing;
+    }
+    let leaked: &'static str = Box::leak(name.to_owned().into_boxed_str());
+    guard.insert(leaked);
+    leaked
+}
+
+/// Converts Qt/CSS typographic points (`pt`) to `iced` logical pixels (`px`) at the given DPI.
+#[must_use]
+pub const fn pt_to_px_at_dpi(pt: f32, dpi: f32) -> f32 {
+    pt * (dpi / 72.0)
+}
 
 /// Live Material 3 palette and design tokens for `iced_core` / `wgpu` rendering.
 #[derive(Debug, Clone)]
 pub struct UiTheme {
     pub scheme: Scheme,
     pub tokens: Tokens,
+    pub font_body_family: Option<String>,
+    pub font_title_family: Option<String>,
+    pub dpi: f32,
 }
 
 impl UiTheme {
     #[must_use]
     pub fn from_config(scheme: Scheme, config: &ConfigRoot) -> Self {
         let tokens = Tokens::from_appearance(&config.appearance);
-        Self { scheme, tokens }
+        let non_empty = |s: &str| {
+            let t = s.trim();
+            (!t.is_empty()).then(|| t.to_string())
+        };
+        Self {
+            scheme,
+            tokens,
+            font_body_family: non_empty(&config.appearance.font.body.family),
+            font_title_family: non_empty(&config.appearance.font.title.family),
+            dpi: 96.0,
+        }
+    }
+
+    #[must_use]
+    pub fn with_dpi(mut self, dpi: f32) -> Self {
+        if dpi.is_finite() && dpi > 0.0 {
+            self.dpi = dpi;
+        }
+        self
     }
 
     #[must_use]
@@ -60,9 +104,94 @@ impl UiTheme {
     }
 
     #[must_use]
+    pub fn on_surface_variant(&self) -> Color {
+        hex_to_color(&self.scheme.colours.on_surface_variant, 1.0)
+            .unwrap_or_else(|| Color::from_rgb8(0xca, 0xc4, 0xd0))
+    }
+
+    #[must_use]
+    pub fn on_primary(&self) -> Color {
+        hex_to_color(&self.scheme.colours.on_primary, 1.0)
+            .unwrap_or_else(|| Color::from_rgb8(0x38, 0x1e, 0x72))
+    }
+
+    #[must_use]
+    pub fn secondary_container(&self) -> Color {
+        hex_to_color(&self.scheme.colours.secondary_container, 1.0)
+            .unwrap_or_else(|| Color::from_rgb8(0x4a, 0x44, 0x58))
+    }
+
+    #[must_use]
+    pub fn on_secondary_container(&self) -> Color {
+        hex_to_color(&self.scheme.colours.on_secondary_container, 1.0)
+            .unwrap_or_else(|| Color::from_rgb8(0xe8, 0xde, 0xf8))
+    }
+
+    #[must_use]
     pub fn outline(&self) -> Color {
         hex_to_color(&self.scheme.colours.outline, 1.0)
             .unwrap_or_else(|| Color::from_rgb8(0x93, 0x8f, 0x99))
+    }
+
+    #[must_use]
+    pub fn outline_variant(&self) -> Color {
+        hex_to_color(&self.scheme.colours.outline_variant, 1.0)
+            .unwrap_or_else(|| Color::from_rgb8(0x49, 0x45, 0x4f))
+    }
+
+    #[must_use]
+    pub fn surface_container_high(&self) -> Color {
+        hex_to_color(&self.scheme.colours.surface_container_high, 1.0)
+            .unwrap_or_else(|| Color::from_rgb8(0x2b, 0x29, 0x30))
+    }
+
+    #[must_use]
+    pub fn surface_container_highest(&self) -> Color {
+        hex_to_color(&self.scheme.colours.surface_container_highest, 1.0)
+            .unwrap_or_else(|| Color::from_rgb8(0x36, 0x34, 0x3b))
+    }
+
+    #[must_use]
+    pub fn sans_font(&self) -> Font {
+        match self.font_body_family.as_deref() {
+            Some(name) => Font::with_name(intern_font_name(name)),
+            None => Font::DEFAULT,
+        }
+    }
+
+    #[must_use]
+    pub fn title_font(&self) -> Font {
+        match self
+            .font_title_family
+            .as_deref()
+            .or(self.font_body_family.as_deref())
+        {
+            Some(name) => Font::with_name(intern_font_name(name)),
+            None => Font::DEFAULT,
+        }
+    }
+
+    #[must_use]
+    pub fn title_font(&self) -> Font {
+        match self.font_title_family.as_deref().or(self.font_body_family.as_deref()) {
+            Some(name) => Font::with_name(intern_font_name(name)),
+            None => Font::DEFAULT,
+        }
+    }
+
+    #[must_use]
+    pub fn title_size_px(&self) -> f32 {
+        pt_to_px_at_dpi(self.tokens.font_title_medium, self.dpi)
+    }
+
+    #[must_use]
+    pub fn body_size_px(&self) -> f32 {
+        pt_to_px_at_dpi(self.tokens.font_body_medium, self.dpi)
+    }
+
+    #[must_use]
+    pub fn small_size_px(&self) -> f32 {
+        pt_to_px_at_dpi(self.tokens.font_body_small, self.dpi)
     }
 
     #[must_use]

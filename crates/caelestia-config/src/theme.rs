@@ -211,17 +211,25 @@ pub fn parse_hex_rgba(hex: &str, alpha_override: Option<f32>) -> Option<[f32; 4]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tokens {
     pub padding_small: f32,
+    pub padding_medium: f32,
     pub padding_normal: f32,
     pub padding_large: f32,
+    pub spacing_extra_small: f32,
     pub spacing_small: f32,
+    pub spacing_medium: f32,
     pub spacing_normal: f32,
     pub spacing_large: f32,
     pub rounding_small: f32,
+    pub rounding_medium: f32,
     pub rounding_normal: f32,
     pub rounding_large: f32,
+    pub rounding_full: f32,
     pub font_small: f32,
     pub font_normal: f32,
     pub font_large: f32,
+    pub font_title_medium: f32,
+    pub font_body_medium: f32,
+    pub font_body_small: f32,
 }
 
 impl Tokens {
@@ -230,20 +238,28 @@ impl Tokens {
         let p = app.padding as f32;
         let s = app.spacing as f32;
         let r = app.rounding as f32;
-        let f = app.font_scale as f32;
+        let f = (app.font_scale * app.font.scale) as f32;
         Self {
             padding_small: 8.0 * p,
+            padding_medium: 12.0 * p,
             padding_normal: 12.0 * p,
             padding_large: 16.0 * p,
+            spacing_extra_small: 4.0 * s,
             spacing_small: 6.0 * s,
+            spacing_medium: 10.0 * s,
             spacing_normal: 10.0 * s,
             spacing_large: 16.0 * s,
             rounding_small: 8.0 * r,
+            rounding_medium: 12.0 * r,
             rounding_normal: 14.0 * r,
             rounding_large: 24.0 * r,
+            rounding_full: 999.0,
             font_small: 11.0 * f,
             font_normal: 13.0 * f,
             font_large: 16.0 * f,
+            font_title_medium: 16.0 * f,
+            font_body_medium: 13.0 * f,
+            font_body_small: 11.0 * f,
         }
     }
 }

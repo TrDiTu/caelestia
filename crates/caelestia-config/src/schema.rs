@@ -111,11 +111,79 @@ impl Default for GeneralConfig {
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FontStyleConfig {
+    pub family: String,
+    pub size: Option<f64>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct AppearanceFontConfig {
+    pub scale: f64,
+    #[serde(rename = "followSystemScale")]
+    pub follow_system_scale: bool,
+    pub headline: FontStyleConfig,
+    pub title: FontStyleConfig,
+    pub body: FontStyleConfig,
+    pub label: FontStyleConfig,
+    pub mono: FontStyleConfig,
+    pub icon: FontStyleConfig,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl Default for AppearanceFontConfig {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            follow_system_scale: true,
+            headline: FontStyleConfig::default(),
+            title: FontStyleConfig::default(),
+            body: FontStyleConfig::default(),
+            label: FontStyleConfig::default(),
+            mono: FontStyleConfig::default(),
+            icon: FontStyleConfig::default(),
+            extra: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ScaleOrScalar {
+    Scalar(f64),
+    Obj {
+        #[serde(default = "default_one")]
+        scale: f64,
+    },
+}
+
+const fn default_one() -> f64 {
+    1.0
+}
+
+fn deserialize_scale_or_f64<'de, D>(deserializer: D) -> Result<f64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    match ScaleOrScalar::deserialize(deserializer)? {
+        ScaleOrScalar::Scalar(v) => Ok(v),
+        ScaleOrScalar::Obj { scale } => Ok(scale),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct AppearanceConfig {
+    #[serde(deserialize_with = "deserialize_scale_or_f64")]
     pub rounding: f64,
+    #[serde(deserialize_with = "deserialize_scale_or_f64")]
     pub spacing: f64,
+    #[serde(deserialize_with = "deserialize_scale_or_f64")]
     pub padding: f64,
     pub vibrancy: f64,
     pub blur: bool,
@@ -123,6 +191,7 @@ pub struct AppearanceConfig {
     pub blur_mask: bool,
     #[serde(rename = "fontScale")]
     pub font_scale: f64,
+    pub font: AppearanceFontConfig,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -137,6 +206,7 @@ impl Default for AppearanceConfig {
             blur: true,
             blur_mask: true,
             font_scale: 1.0,
+            font: AppearanceFontConfig::default(),
             extra: BTreeMap::new(),
         }
     }
@@ -280,3 +350,32 @@ section_stub!(SidebarConfig);
 section_stub!(TabSwitchConfig);
 section_stub!(UtilitiesConfig);
 section_stub!(WInfoConfig);
+
+#[cfg(test)]
+mod tests {
+    use super::ConfigRoot;
+
+    #[test]
+    fn parses_nested_appearance_font_and_scale_objects() -> Result<(), serde_json::Error> {
+        let json = r#"{
+            "appearance": {
+                "rounding": { "scale": 1.25 },
+                "padding": 1.1,
+                "font": {
+                    "scale": 1.15,
+                    "followSystemScale": false,
+                    "body": { "family": "Inter" },
+                    "title": { "family": "" }
+                }
+            }
+        }"#;
+        let cfg: ConfigRoot = serde_json::from_str(json)?;
+        assert!((cfg.appearance.rounding - 1.25).abs() < f64::EPSILON);
+        assert!((cfg.appearance.padding - 1.1).abs() < f64::EPSILON);
+        assert!((cfg.appearance.font.scale - 1.15).abs() < f64::EPSILON);
+        assert!(!cfg.appearance.font.follow_system_scale);
+        assert_eq!(cfg.appearance.font.body.family, "Inter");
+        assert_eq!(cfg.appearance.font.title.family, "");
+        Ok(())
+    }
+}
