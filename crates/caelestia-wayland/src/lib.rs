@@ -1,6 +1,7 @@
 //! Zero-fork Wayland <-> `iced_wgpu` layer-shell bridge and KWin protocol integration.
 
 mod input;
+pub mod kwin;
 mod runner;
 mod surface;
 mod wsi;
