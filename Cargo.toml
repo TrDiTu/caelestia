@@ -18,12 +18,14 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.lints.rust]
-unsafe_code = "warn"
+unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 unwrap_used = "deny"
 expect_used = "deny"
+todo = "deny"
+unimplemented = "deny"
 redundant_clone = "warn"
 
 [profile.dev]
