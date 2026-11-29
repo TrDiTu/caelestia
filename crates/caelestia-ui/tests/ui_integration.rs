@@ -3,7 +3,7 @@
 use caelestia_config::schema::ConfigRoot;
 use caelestia_config::theme::Scheme;
 use caelestia_core::ipc::IpcRequest;
-use caelestia_ui::shaders::{AMBIENT_GLOW_WGSL, BLOB_RECT_WGSL};
+use caelestia_ui::shaders::{AMBIENT_GLOW_WGSL, BLOB_GROUP_WGSL, BLOB_RECT_WGSL};
 use caelestia_ui::state::{PanelKind, ShellMsg, ShellState};
 use caelestia_ui::theme::UiTheme;
 use caelestia_wayland::{Anchor, BridgeCommand};
@@ -12,6 +12,7 @@ use caelestia_wayland::{Anchor, BridgeCommand};
 fn wgsl_shaders_parse_and_validate_headlessly() -> Result<(), Box<dyn std::error::Error>> {
     for (name, src) in [
         ("blob_rect.wgsl", BLOB_RECT_WGSL),
+        ("blob_group.wgsl", BLOB_GROUP_WGSL),
         ("ambient_glow.wgsl", AMBIENT_GLOW_WGSL),
     ] {
         let module = naga::front::wgsl::parse_str(src)
