@@ -1,7 +1,8 @@
 //! Stock-`iced` Material 3 form inputs (`Wave 1` — 4 components).
 
-use iced_core::{Alignment, Border, Color, Element, Length, Padding};
+use iced_core::{Alignment, Border, Color, Element, Length, Padding, Point, Rectangle};
 use iced_wgpu::Renderer;
+use iced_widget::canvas::{self, Canvas, Frame, Path};
 use iced_widget::{Space, checkbox, column, container, radio, row, stack, text, text_input};
 
 use crate::components::primitives::material_icon;
@@ -229,4 +230,56 @@ pub fn m3_text_field<'a, M: Clone + 'a>(
         );
     }
     col.into()
+}
+
+/// Animated/scalloped Material password character mask (`AnimatedPasswordMask.qml`).
+pub fn password_mask<'a, M: 'a>(
+    theme: &UiTheme,
+    char_count: usize,
+    dot_size_px: f32,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    struct MaskCanvas {
+        count: usize,
+        dot_size: f32,
+        color: Color,
+    }
+    impl<M> canvas::Program<M, iced_core::Theme, Renderer> for MaskCanvas {
+        type State = ();
+
+        fn draw(
+            &self,
+            _state: &(),
+            renderer: &Renderer,
+            _theme: &iced_core::Theme,
+            bounds: Rectangle,
+            _cursor: iced_core::mouse::Cursor,
+        ) -> Vec<canvas::Geometry<Renderer>> {
+            let mut frame = Frame::new(renderer, bounds.size());
+            let r = self.dot_size * 0.5;
+            let step = self.dot_size + 4.0;
+            let cy = bounds.height * 0.5;
+            for i in 0..self.count {
+                let cx = r + i as f32 * step;
+                if cx + r <= bounds.width {
+                    frame.fill(&Path::circle(Point::new(cx, cy), r), self.color);
+                }
+            }
+            vec![frame.into_geometry()]
+        }
+    }
+
+    let count = char_count.min(32);
+    let total_w = if count == 0 {
+        dot_size_px
+    } else {
+        count as f32 * (dot_size_px + 4.0) - 4.0
+    };
+    Canvas::new(MaskCanvas {
+        count,
+        dot_size: dot_size_px,
+        color: theme.on_surface(),
+    })
+    .width(Length::Fixed(total_w))
+    .height(Length::Fixed(dot_size_px + 4.0))
+    .into()
 }

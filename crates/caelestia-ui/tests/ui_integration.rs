@@ -217,3 +217,83 @@ fn wave2_custom_components_construct_without_panic() {
         180.0,
     );
 }
+
+#[test]
+fn wave3_specialized_components_construct_without_panic() {
+    use caelestia_ui::components::*;
+    use iced_core::Length;
+
+    let theme = UiTheme::fallback();
+
+    let _logo = caelestia_logo::<()>(&theme, 80.0);
+    let _pm = password_mask::<()>(&theme, 6, 12.0);
+    let _fs = fade_scrollable::<()>(
+        &theme,
+        24.0,
+        styled_text::<()>(&theme, "Scroll", theme.body_size_px(), theme.on_surface()),
+    );
+    let _fl = fade_list::<()>(
+        &theme,
+        24.0,
+        vec![list_row::<()>(&theme, "Row", None, None)],
+    );
+    let _glow = ambient_glow::<()>(
+        &theme,
+        theme.primary(),
+        0.8,
+        styled_text::<()>(&theme, "Glow", theme.body_size_px(), theme.on_surface()),
+    );
+    let _ib = inner_border::<()>(
+        theme.outline(),
+        2.0,
+        theme.tokens.rounding_medium,
+        styled_text::<()>(&theme, "Inner", theme.body_size_px(), theme.on_surface()),
+    );
+    let _col = colouriser::<()>(
+        theme.primary(),
+        0.35,
+        theme.tokens.rounding_medium,
+        styled_text::<()>(&theme, "Tint", theme.body_size_px(), theme.on_surface()),
+    );
+    let _ci = coloured_icon::<()>(&theme, "palette", 24.0, theme.primary());
+    let _am = alpha_mask::<()>(
+        &theme,
+        16.0,
+        styled_text::<()>(&theme, "Mask", theme.body_size_px(), theme.on_surface()),
+    );
+
+    // Oversized >16384px RGBA buffer must fall back safely without panic
+    let _ai_oversized = animated_image::<()>(
+        &theme,
+        Some((20_000, 20_000, vec![])),
+        None,
+        Length::Fixed(64.0),
+        Length::Fixed(64.0),
+        true,
+    );
+    let _mv = media_view::<()>(&theme, None, Length::Fixed(120.0), Length::Fixed(80.0), 0.2);
+    let _vp = video_player::<()>(
+        &theme,
+        None,
+        Length::Fixed(160.0),
+        Length::Fixed(90.0),
+        false,
+    );
+    let _wp = window_preview::<()>(
+        &theme,
+        "Firefox",
+        None,
+        Length::Fixed(160.0),
+        Length::Fixed(100.0),
+    );
+    let _cal = calendar_month::<()>(&theme, "November 2026", 30, 0, 29);
+    let _ca = cover_art::<()>(&theme, 96.0, "album");
+    let _dl = dock_launch_indicator::<()>(&theme, 0.5, 24.0, true);
+    let _wc = weather_cards::<()>(
+        &theme,
+        "22°C",
+        "Partly Cloudy",
+        "Feels like 21°C • Wind 8 km/h",
+        &[19.0, 20.0, 22.0, 23.0, 21.0, 19.0],
+    );
+}
