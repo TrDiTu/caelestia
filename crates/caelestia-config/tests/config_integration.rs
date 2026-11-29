@@ -5,20 +5,22 @@ use std::path::Path;
 use caelestia_config::{ConfigStore, Scheme, Tokens, TranslationCatalog, parse_hex_rgba};
 
 #[test]
-fn all_repo_ts_translations_convert_to_fluent() -> Result<(), Box<dyn std::error::Error>> {
+fn all_repo_ftl_translations_load_natively() -> Result<(), Box<dyn std::error::Error>> {
     let trans_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shell/translations");
     let mut count = 0usize;
     for entry in std::fs::read_dir(&trans_dir)? {
         let path = entry?.path();
-        if path.extension().and_then(|e| e.to_str()) == Some("ts") {
-            let xml = std::fs::read_to_string(&path)?;
-            let _catalog = TranslationCatalog::from_ts_xml(&xml)?;
+        if path.extension().and_then(|e| e.to_str()) == Some("ftl")
+            && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+            && let Some(lang) = stem.strip_prefix("caelestia_")
+        {
+            let _catalog = TranslationCatalog::load_from_dir(&trans_dir, lang)?;
             count += 1;
         }
     }
     assert_eq!(
         count, 24,
-        "expected all 24 .ts files in shell/translations/"
+        "expected all 24 .ftl files in shell/translations/"
     );
     Ok(())
 }

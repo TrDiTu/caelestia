@@ -80,14 +80,15 @@ for lang in "${LANGS[@]}"; do
         grep -E 'Found|Warning' || true
 done
 
-if LRELEASE="$(find_tool lrelease)"; then
+if command -v cargo >/dev/null 2>&1; then
     for lang in "${LANGS[@]}"; do
         [[ -f "$TS_DIR/caelestia_$lang.ts" ]] || continue
-        echo "[INFO]  Compiling caelestia_$lang.qm..."
-        "$LRELEASE" -silent "$TS_DIR/caelestia_$lang.ts" -qm "$TS_DIR/caelestia_$lang.qm"
+        echo "[INFO]  Compiling caelestia_$lang.ftl..."
+        cargo run --quiet --manifest-path "$REPO_DIR/Cargo.toml" -p caelestia-config --bin ts2ftl -- \
+            "$TS_DIR/caelestia_$lang.ts" "$TS_DIR/caelestia_$lang.ftl"
     done
 else
-    echo "[WARN]  lrelease not found; the committed .qm catalogs are now behind their sources." >&2
+    echo "[WARN]  cargo not found; .ftl catalogs were not regenerated." >&2
 fi
 
-echo "[ OK ]  Catalogs updated. Edit them with Qt Linguist, then rerun this script to recompile."
+echo "[ OK ]  Catalogs updated. Edit .ts with Qt Linguist or Crowdin, then rerun this script to recompile .ftl."

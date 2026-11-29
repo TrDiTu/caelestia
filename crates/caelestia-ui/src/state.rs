@@ -1,7 +1,9 @@
 //! Deterministic Elm/MVU shell state machine and lazy surface lifecycle commands.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
+use caelestia_config::TranslationCatalog;
 use caelestia_config::schema::ConfigRoot;
 use caelestia_config::theme::Scheme;
 use caelestia_core::appdb::AppDb;
@@ -187,6 +189,8 @@ pub enum ShellMsg {
 pub struct ShellState {
     pub config: ConfigRoot,
     pub theme: UiTheme,
+    pub translations: TranslationCatalog,
+    pub translations_dir: Option<PathBuf>,
     pub open_panels: HashSet<PanelKind>,
     pub dock_hidden_by_overlap: bool,
     pub last_osd: Option<(String, f32)>,
@@ -207,12 +211,23 @@ impl ShellState {
         Self {
             config,
             theme,
+            translations: TranslationCatalog::default(),
+            translations_dir: None,
             open_panels,
             dock_hidden_by_overlap: false,
             last_osd: None,
             app_db: AppDb::new(),
             notifications: NotificationStore::new(max_notifs),
         }
+    }
+
+    #[must_use]
+    pub fn with_translations_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        let dir = dir.into();
+        self.translations =
+            TranslationCatalog::load_for_config(&dir, &self.config.general.language);
+        self.translations_dir = Some(dir);
+        self
     }
 
     #[must_use]
@@ -268,6 +283,12 @@ impl ShellState {
             }
             ShellMsg::ConfigReloaded(cfg) => {
                 self.theme = UiTheme::from_config(self.theme.scheme.clone(), &cfg);
+                if cfg.general.language != self.config.general.language
+                    && let Some(dir) = &self.translations_dir
+                {
+                    self.translations =
+                        TranslationCatalog::load_for_config(dir, &cfg.general.language);
+                }
                 self.config = *cfg;
                 self.open_panels
                     .iter()

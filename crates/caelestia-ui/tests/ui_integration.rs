@@ -62,3 +62,28 @@ fn ui_theme_adapts_dpi_and_scheme() {
     assert!((theme.body_size_px() - 28.0).abs() < 0.01);
     let _ = theme.to_iced_theme();
 }
+
+#[test]
+fn changing_language_in_config_toml_reloads_ui_translations()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let cfg_path = dir.path().join("config.toml");
+    std::fs::write(&cfg_path, "[general]\nlanguage = \"es\"\n")?;
+
+    let store = caelestia_config::ConfigStore::from_path(&cfg_path);
+    let (cfg, report) = store.load_or_default()?;
+    assert!(report.is_empty());
+
+    let trans_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shell/translations");
+    let mut state = ShellState::new(cfg, Scheme::fallback_dark()).with_translations_dir(&trans_dir);
+    assert_eq!(state.translations.tr("AboutPage", "About"), "Acerca de");
+
+    std::fs::write(&cfg_path, "[general]\nlanguage = \"fr\"\n")?;
+    let (reloaded, reload_report) = store.load_or_default()?;
+    assert!(reload_report.is_empty());
+    let cmds = state.update(ShellMsg::ConfigReloaded(Box::new(reloaded)));
+    assert!(!cmds.is_empty());
+    assert_eq!(state.translations.tr("AboutPage", "About"), "À propos");
+    Ok(())
+}

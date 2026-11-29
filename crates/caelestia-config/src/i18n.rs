@@ -1,139 +1,60 @@
-//! Qt `.ts` XML -> Fluent `.ftl` converter and `fluent-bundle` translation catalog.
+//! Native Fluent `.ftl` runtime translation catalog powered by `fluent-bundle`.
 
-use std::collections::BTreeMap;
+use std::path::Path;
 
 use fluent_bundle::{FluentBundle, FluentResource};
-use quick_xml::Reader;
-use quick_xml::events::Event;
 use unic_langid::LanguageIdentifier;
 
 use crate::ConfigError;
-
-/// Parsed entries from a Qt `.ts` translation file.
-#[derive(Debug, Clone, Default)]
-pub struct TsCatalog {
-    pub language: String,
-    pub entries: BTreeMap<String, String>,
-}
-
-impl TsCatalog {
-    /// Parses a Qt `.ts` XML file, extracting finished translations keyed by `context.source`.
-    pub fn from_ts_xml(xml: &str) -> Result<Self, ConfigError> {
-        let mut reader = Reader::from_str(xml);
-        reader.config_mut().trim_text(true);
-
-        let mut catalog = Self::default();
-        let mut current_tag = String::new();
-        let mut current_context = String::new();
-        let mut current_source = String::new();
-        let mut current_translation = String::new();
-        let mut is_unfinished = false;
-        let mut in_context = false;
-        let mut in_message = false;
-
-        loop {
-            match reader.read_event()? {
-                Event::Start(e) => {
-                    let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
-                    if name == "TS" {
-                        for attr in e.attributes().flatten() {
-                            if attr.key.as_ref() == b"language" {
-                                catalog.language =
-                                    String::from_utf8_lossy(&attr.value).into_owned();
-                            }
-                        }
-                    } else if name == "context" {
-                        in_context = true;
-                        current_context.clear();
-                    } else if name == "message" {
-                        in_message = true;
-                        current_source.clear();
-                        current_translation.clear();
-                        is_unfinished = false;
-                    } else if name == "translation" {
-                        for attr in e.attributes().flatten() {
-                            if attr.key.as_ref() == b"type" && attr.value.as_ref() == b"unfinished"
-                            {
-                                is_unfinished = true;
-                            }
-                        }
-                    }
-                    current_tag = name;
-                }
-                Event::Empty(e) => {
-                    if e.name().as_ref() == b"translation" {
-                        is_unfinished = true;
-                    }
-                }
-                Event::Text(e) => {
-                    let raw = e.decode()?;
-                    let text = quick_xml::escape::unescape(&raw)
-                        .map_err(|err| ConfigError::Fluent(err.to_string()))?
-                        .into_owned();
-                    match current_tag.as_str() {
-                        "name" if in_context && !in_message => current_context = text,
-                        "source" if in_message => current_source = text,
-                        "translation" if in_message && !is_unfinished => {
-                            current_translation = text;
-                        }
-                        _ => {}
-                    }
-                }
-                Event::End(e) => {
-                    let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
-                    if name == "message" {
-                        if !is_unfinished
-                            && !current_source.is_empty()
-                            && !current_translation.is_empty()
-                        {
-                            let id = sanitize_ftl_id(&current_context, &current_source);
-                            catalog.entries.insert(id, current_translation.clone());
-                        }
-                        in_message = false;
-                    } else if name == "context" {
-                        in_context = false;
-                    }
-                    current_tag.clear();
-                }
-                Event::Eof => break,
-                _ => {}
-            }
-        }
-
-        Ok(catalog)
-    }
-
-    /// Serializes parsed entries into a Fluent `.ftl` resource string.
-    #[must_use]
-    pub fn to_ftl(&self) -> String {
-        let mut out = String::new();
-        for (k, v) in &self.entries {
-            let trimmed = v.replace(['\r', '\n'], " ");
-            let trimmed = trimmed.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            out.push_str(k);
-            out.push_str(" = ");
-            for ch in trimmed.chars() {
-                match ch {
-                    '{' => out.push_str("{\"{\"}"),
-                    '}' => out.push_str("{\"}\"}"),
-                    _ => out.push(ch),
-                }
-            }
-            out.push('\n');
-        }
-        out
-    }
-}
 
 /// Runtime translation catalog powered by `fluent-bundle`.
 pub struct TranslationCatalog {
     bundle: FluentBundle<FluentResource>,
 }
 
+impl Default for TranslationCatalog {
+    fn default() -> Self {
+        let langid: LanguageIdentifier = "en-US".parse().unwrap_or_default();
+        Self {
+            bundle: FluentBundle::new(vec![langid]),
+        }
+    }
+}
+
 impl TranslationCatalog {
+    /// Resolves `"system"` / `""` from `LC_ALL`/`LC_MESSAGES`/`LANG` to a catalog language code.
+    #[must_use]
+    pub fn resolve_language(configured: &str) -> String {
+        let trimmed = configured.trim();
+        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("system") {
+            return trimmed.to_string();
+        }
+        for var in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+            if let Ok(val) = std::env::var(var) {
+                let code = val.split('.').next().unwrap_or("").trim();
+                if !code.is_empty() && code != "C" && code != "POSIX" {
+                    return code.to_string();
+                }
+            }
+        }
+        "en".to_string()
+    }
+
+    /// Loads the catalog for `configured_lang` from `dir`, falling back to base language or default.
+    #[must_use]
+    pub fn load_for_config(dir: &Path, configured_lang: &str) -> Self {
+        let resolved = Self::resolve_language(configured_lang);
+        if let Ok(cat) = Self::load_from_dir(dir, &resolved) {
+            return cat;
+        }
+        if let Some((base, _)) = resolved.split_once(['_', '-'])
+            && let Ok(cat) = Self::load_from_dir(dir, base)
+        {
+            return cat;
+        }
+        Self::default()
+    }
+
     /// Builds a [`TranslationCatalog`] directly from a Fluent `.ftl` string.
     pub fn from_ftl(lang: &str, ftl: &str) -> Result<Self, ConfigError> {
         let normalized = lang.replace('_', "-");
@@ -142,22 +63,18 @@ impl TranslationCatalog {
             .unwrap_or_else(|_| "en-US".parse().unwrap_or_default());
         let mut bundle = FluentBundle::new(vec![langid]);
         let resource = FluentResource::try_new(ftl.to_string())
-            .map_err(|_| ConfigError::Fluent("failed to parse generated FTL".into()))?;
+            .map_err(|_| ConfigError::Fluent("failed to parse FTL resource".into()))?;
         bundle
             .add_resource(resource)
             .map_err(|_| ConfigError::Fluent("failed to add FTL resource".into()))?;
         Ok(Self { bundle })
     }
 
-    /// Builds a [`TranslationCatalog`] from a Qt `.ts` XML file.
-    pub fn from_ts_xml(xml: &str) -> Result<Self, ConfigError> {
-        let ts = TsCatalog::from_ts_xml(xml)?;
-        let lang = if ts.language.is_empty() {
-            "en-US"
-        } else {
-            ts.language.as_str()
-        };
-        Self::from_ftl(lang, &ts.to_ftl())
+    /// Loads `caelestia_<lang>.ftl` directly from `dir` (zero XML overhead).
+    pub fn load_from_dir(dir: &Path, lang: &str) -> Result<Self, ConfigError> {
+        let ftl_path = dir.join(format!("caelestia_{lang}.ftl"));
+        let ftl = std::fs::read_to_string(&ftl_path)?;
+        Self::from_ftl(lang, &ftl)
     }
 
     /// Translates `(context, source)` returning the localized string, or `source` if missing.

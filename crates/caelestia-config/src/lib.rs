@@ -8,7 +8,7 @@ pub mod theme;
 
 use thiserror::Error;
 
-pub use i18n::{TranslationCatalog, TsCatalog};
+pub use i18n::{TranslationCatalog, sanitize_ftl_id};
 pub use quarantine::{QuarantineReport, parse_and_quarantine, write_quarantine_file};
 pub use schema::ConfigRoot;
 pub use store::ConfigStore;
@@ -30,10 +30,6 @@ pub enum ConfigError {
     FileTooLarge { size: u64, max: u64 },
     #[error("file watcher error: {0}")]
     Watch(#[from] notify::Error),
-    #[error("XML parse error: {0}")]
-    Xml(#[from] quick_xml::Error),
-    #[error("XML encoding error: {0}")]
-    XmlEncoding(#[from] quick_xml::encoding::EncodingError),
     #[error("Fluent i18n error: {0}")]
     Fluent(String),
     #[error("missing XDG directory: {0}")]
@@ -74,23 +70,10 @@ style = "pill"
     }
 
     #[test]
-    fn ts_xml_converts_to_fluent_and_translates() -> Result<(), Box<dyn std::error::Error>> {
-        let ts = r#"<?xml version="1.0" encoding="utf-8"?>
-        <TS version="2.1" language="ar">
-          <context>
-            <name>AboutPage</name>
-            <message>
-              <source>About</source>
-              <translation>حول</translation>
-            </message>
-            <message>
-              <source>Export failed</source>
-              <translation type="unfinished"/>
-            </message>
-          </context>
-        </TS>"#;
-
-        let catalog = TranslationCatalog::from_ts_xml(ts)?;
+    fn fluent_catalog_translates_and_falls_back() -> Result<(), Box<dyn std::error::Error>> {
+        let id = sanitize_ftl_id("AboutPage", "About");
+        let ftl = format!("{id} = حول\n");
+        let catalog = TranslationCatalog::from_ftl("ar", &ftl)?;
         assert_eq!(catalog.tr("AboutPage", "About"), "حول");
         assert_eq!(catalog.tr("AboutPage", "Export failed"), "Export failed");
         Ok(())

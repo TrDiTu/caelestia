@@ -475,6 +475,7 @@ dependencies = [
  "iced_widget",
  "naga",
  "serde_json",
+ "tempfile",
  "wgpu",
 ]
 
