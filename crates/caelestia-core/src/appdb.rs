@@ -51,9 +51,20 @@ impl AppDb {
             dirs_list.push(data_home.join("applications"));
             dirs_list.push(data_home.join("flatpak/exports/share/applications"));
         }
-        dirs_list.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
-        dirs_list.push(PathBuf::from("/usr/local/share/applications"));
-        dirs_list.push(PathBuf::from("/usr/share/applications"));
+        let xdg_data_dirs = std::env::var("XDG_DATA_DIRS")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "/usr/local/share:/usr/share".to_string());
+        for base in xdg_data_dirs.split(':').filter(|s| !s.is_empty()) {
+            let app_dir = PathBuf::from(base).join("applications");
+            if !dirs_list.contains(&app_dir) {
+                dirs_list.push(app_dir);
+            }
+        }
+        let system_flatpak = PathBuf::from("/var/lib/flatpak/exports/share/applications");
+        if !dirs_list.contains(&system_flatpak) {
+            dirs_list.push(system_flatpak);
+        }
         dirs_list
     }
 

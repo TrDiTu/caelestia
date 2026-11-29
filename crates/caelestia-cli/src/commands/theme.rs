@@ -69,10 +69,55 @@ pub fn run_scheme(args: SchemeArgs) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&scheme)?);
         }
         SchemeAction::List { flat } => {
+            let scheme = Scheme::load_or_default(&scheme_path)?;
+            let schemes_dir = state_dir()?.join("schemes");
+            let mut entries = Vec::new();
+            if schemes_dir.is_dir()
+                && let Ok(names) = fs::read_dir(&schemes_dir)
+            {
+                for name_entry in names.flatten() {
+                    let name_path = name_entry.path();
+                    if !name_path.is_dir() {
+                        continue;
+                    }
+                    let name = name_entry.file_name().to_string_lossy().into_owned();
+                    if let Ok(flavours) = fs::read_dir(&name_path) {
+                        for flav_entry in flavours.flatten() {
+                            let flav_path = flav_entry.path();
+                            if !flav_path.is_dir() {
+                                continue;
+                            }
+                            let flavour = flav_entry.file_name().to_string_lossy().into_owned();
+                            if let Ok(modes) = fs::read_dir(&flav_path) {
+                                for mode_entry in modes.flatten() {
+                                    let p = mode_entry.path();
+                                    if p.extension().and_then(|e| e.to_str()) == Some("txt")
+                                        && let Some(stem) = p.file_stem().and_then(|s| s.to_str())
+                                    {
+                                        entries.push((
+                                            name.clone(),
+                                            flavour.clone(),
+                                            stem.to_string(),
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if entries.is_empty() {
+                entries.push((scheme.name, scheme.flavour, scheme.mode));
+            }
+            entries.sort();
             if flat {
-                println!("dynamic/default/dark\ndynamic/default/light");
+                for (n, f, m) in &entries {
+                    println!("{n}/{f}/{m}");
+                }
             } else {
-                println!("dynamic:\n  default: [dark, light]");
+                for (n, f, m) in &entries {
+                    println!("{n}: {f} ({m})");
+                }
             }
         }
         SchemeAction::Set {

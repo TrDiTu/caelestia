@@ -51,36 +51,58 @@ impl PanelKind {
 
     #[must_use]
     pub fn default_spec(self, config: &ConfigRoot) -> LayerSurfaceSpec {
-        let bar_h = config.bar.height.max(24.0) as u32;
+        let tokens = caelestia_config::theme::Tokens::from_appearance(&config.appearance);
+        let bar_t = (tokens.bar_inner_width * config.bar.scale as f32)
+            .round()
+            .max(24.0) as u32;
+        let dock_t = config.dock_panel.size.round().max(24.0) as u32;
+        let dock_margin = config.dock_panel.floating_margin.round() as i32;
+        let notifs_w = tokens.notifs_width.round().max(240.0) as u32;
         match self {
-            Self::Bar => LayerSurfaceSpec {
-                id: self.surface_id(),
-                output: OutputTarget::Auto,
-                layer: Layer::Top,
-                anchor: Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
-                size: (0, bar_h),
-                exclusive_zone: bar_h as i32,
-                margin: (0, 0, 0, 0),
-                keyboard_interactivity: KeyboardInteractivity::None,
-                namespace: "caelestia-bar".to_string(),
-                visible: true,
-                blur_regions: Vec::new(),
-                input_regions: None,
-            },
-            Self::Dock => LayerSurfaceSpec {
-                id: self.surface_id(),
-                output: OutputTarget::Auto,
-                layer: Layer::Top,
-                anchor: Anchor::BOTTOM,
-                size: (480, 56),
-                exclusive_zone: 0,
-                margin: (0, 0, 8, 0),
-                keyboard_interactivity: KeyboardInteractivity::None,
-                namespace: "caelestia-dock".to_string(),
-                visible: true,
-                blur_regions: Vec::new(),
-                input_regions: None,
-            },
+            Self::Bar => {
+                let (anchor, size) = match config.bar.position.as_str() {
+                    "top" => (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, (0, bar_t)),
+                    "left" => (Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM, (bar_t, 0)),
+                    "right" => (Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM, (bar_t, 0)),
+                    _ => (Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, (0, bar_t)),
+                };
+                LayerSurfaceSpec {
+                    id: self.surface_id(),
+                    output: OutputTarget::Auto,
+                    layer: Layer::Top,
+                    anchor,
+                    size,
+                    exclusive_zone: bar_t as i32,
+                    margin: (0, 0, 0, 0),
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    namespace: "caelestia-bar".to_string(),
+                    visible: true,
+                    blur_regions: Vec::new(),
+                    input_regions: None,
+                }
+            }
+            Self::Dock => {
+                let (anchor, size, margin) = match config.dock_panel.position.as_str() {
+                    "top" => (Anchor::TOP, (480, dock_t), (dock_margin, 0, 0, 0)),
+                    "left" => (Anchor::LEFT, (dock_t, 480), (0, 0, 0, dock_margin)),
+                    "right" => (Anchor::RIGHT, (dock_t, 480), (0, dock_margin, 0, 0)),
+                    _ => (Anchor::BOTTOM, (480, dock_t), (0, 0, dock_margin, 0)),
+                };
+                LayerSurfaceSpec {
+                    id: self.surface_id(),
+                    output: OutputTarget::Auto,
+                    layer: Layer::Top,
+                    anchor,
+                    size,
+                    exclusive_zone: 0,
+                    margin,
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    namespace: "caelestia-dock".to_string(),
+                    visible: true,
+                    blur_regions: Vec::new(),
+                    input_regions: None,
+                }
+            }
             Self::Launcher => LayerSurfaceSpec {
                 id: self.surface_id(),
                 output: OutputTarget::Auto,
@@ -102,35 +124,43 @@ impl PanelKind {
                 anchor: Anchor::TOP | Anchor::RIGHT,
                 size: (420, 600),
                 exclusive_zone: 0,
-                margin: (44, 12, 0, 0),
+                margin: (bar_t as i32 + 4, tokens.padding_medium as i32, 0, 0),
                 keyboard_interactivity: KeyboardInteractivity::OnDemand,
                 namespace: "caelestia-dashboard".to_string(),
                 visible: true,
                 blur_regions: Vec::new(),
                 input_regions: None,
             },
-            Self::Osd => LayerSurfaceSpec {
-                id: self.surface_id(),
-                output: OutputTarget::Auto,
-                layer: Layer::Overlay,
-                anchor: Anchor::BOTTOM,
-                size: (260, 56),
-                exclusive_zone: 0,
-                margin: (0, 0, 72, 0),
-                keyboard_interactivity: KeyboardInteractivity::None,
-                namespace: "caelestia-osd".to_string(),
-                visible: true,
-                blur_regions: Vec::new(),
-                input_regions: Some(Vec::new()),
-            },
+            Self::Osd => {
+                let anchor = match config.osd.position.as_str() {
+                    "top" => Anchor::TOP,
+                    "left" => Anchor::LEFT,
+                    "right" => Anchor::RIGHT,
+                    _ => Anchor::BOTTOM,
+                };
+                LayerSurfaceSpec {
+                    id: self.surface_id(),
+                    output: OutputTarget::Auto,
+                    layer: Layer::Overlay,
+                    anchor,
+                    size: (260, dock_t),
+                    exclusive_zone: 0,
+                    margin: (0, 0, bar_t as i32 + 32, 0),
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    namespace: "caelestia-osd".to_string(),
+                    visible: true,
+                    blur_regions: Vec::new(),
+                    input_regions: Some(Vec::new()),
+                }
+            }
             Self::Notifications => LayerSurfaceSpec {
                 id: self.surface_id(),
                 output: OutputTarget::Auto,
                 layer: Layer::Overlay,
                 anchor: Anchor::TOP | Anchor::RIGHT,
-                size: (360, 240),
+                size: (notifs_w, 240),
                 exclusive_zone: 0,
-                margin: (44, 12, 0, 0),
+                margin: (bar_t as i32 + 4, tokens.padding_medium as i32, 0, 0),
                 keyboard_interactivity: KeyboardInteractivity::None,
                 namespace: "caelestia-notifications".to_string(),
                 visible: true,
@@ -173,6 +203,7 @@ impl ShellState {
         if config.dock_panel.enabled {
             open_panels.insert(PanelKind::Dock);
         }
+        let max_notifs = config.notifs.max_notifs.max(1);
         Self {
             config,
             theme,
@@ -180,7 +211,7 @@ impl ShellState {
             dock_hidden_by_overlap: false,
             last_osd: None,
             app_db: AppDb::new(),
-            notifications: NotificationStore::new(50),
+            notifications: NotificationStore::new(max_notifs),
         }
     }
 
@@ -211,11 +242,17 @@ impl ShellState {
                 if !self.open_panels.contains(&PanelKind::Dock) {
                     return Vec::new();
                 }
-                let margin_bottom = if overlaps { -64 } else { 8 };
+                let dock_spec = PanelKind::Dock.default_spec(&self.config);
+                let hidden_offset = -(dock_spec.size.1 as i32 + dock_spec.margin.2);
+                let margin_bottom = if overlaps {
+                    hidden_offset
+                } else {
+                    dock_spec.margin.2
+                };
                 vec![
                     BridgeCommand::UpdateGeometry {
                         id: PanelKind::Dock.surface_id(),
-                        size: (480, 56),
+                        size: dock_spec.size,
                         margin: (0, 0, margin_bottom, 0),
                         exclusive_zone: 0,
                     },

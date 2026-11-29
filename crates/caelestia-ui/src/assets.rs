@@ -18,13 +18,23 @@ pub fn discover_font_assets() -> FontAssetSet {
             dirs_list.push(user_fonts);
         }
     }
-    for sys in [
-        "/usr/local/share/fonts",
-        "/usr/share/fonts",
-        "/etc/xdg/quickshell/caelestia/assets/fonts",
-    ] {
-        let p = PathBuf::from(sys);
-        if p.is_dir() {
+    let xdg_data_dirs = std::env::var("XDG_DATA_DIRS")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_string());
+    for base in xdg_data_dirs.split(':').filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(base).join("fonts");
+        if p.is_dir() && !dirs_list.contains(&p) {
+            dirs_list.push(p);
+        }
+    }
+    let xdg_config_dirs = std::env::var("XDG_CONFIG_DIRS")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "/etc/xdg".to_string());
+    for base in xdg_config_dirs.split(':').filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(base).join("quickshell/caelestia/assets/fonts");
+        if p.is_dir() && !dirs_list.contains(&p) {
             dirs_list.push(p);
         }
     }

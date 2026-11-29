@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
 use caelestia_config::schema::ConfigRoot;
-use caelestia_config::theme::{Scheme, Tokens};
+use caelestia_config::theme::{M3Palette, Scheme, Tokens};
 use iced_core::theme::Palette;
 use iced_core::{Color, Font};
 
@@ -73,82 +73,105 @@ impl UiTheme {
         !self.scheme.mode.eq_ignore_ascii_case("light")
     }
 
+    fn color_or_default(&self, value: &str, fallback_hex: &str) -> Color {
+        hex_to_color(value, 1.0)
+            .or_else(|| hex_to_color(fallback_hex, 1.0))
+            .unwrap_or(Color::TRANSPARENT)
+    }
+
     #[must_use]
     pub fn background(&self) -> Color {
-        hex_to_color(&self.scheme.colours.background, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x14, 0x12, 0x18))
+        self.color_or_default(
+            &self.scheme.colours.background,
+            &M3Palette::default().background,
+        )
     }
 
     #[must_use]
     pub fn surface(&self) -> Color {
-        hex_to_color(&self.scheme.colours.surface, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x14, 0x12, 0x18))
+        self.color_or_default(&self.scheme.colours.surface, &M3Palette::default().surface)
     }
 
     #[must_use]
     pub fn surface_container(&self) -> Color {
-        hex_to_color(&self.scheme.colours.surface_container, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x21, 0x1f, 0x26))
+        self.color_or_default(
+            &self.scheme.colours.surface_container,
+            &M3Palette::default().surface_container,
+        )
     }
 
     #[must_use]
     pub fn primary(&self) -> Color {
-        hex_to_color(&self.scheme.colours.primary, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0xd0, 0xbc, 0xff))
+        self.color_or_default(&self.scheme.colours.primary, &M3Palette::default().primary)
     }
 
     #[must_use]
     pub fn on_surface(&self) -> Color {
-        hex_to_color(&self.scheme.colours.on_surface, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0xe6, 0xe0, 0xe9))
+        self.color_or_default(
+            &self.scheme.colours.on_surface,
+            &M3Palette::default().on_surface,
+        )
     }
 
     #[must_use]
     pub fn on_surface_variant(&self) -> Color {
-        hex_to_color(&self.scheme.colours.on_surface_variant, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0xca, 0xc4, 0xd0))
+        self.color_or_default(
+            &self.scheme.colours.on_surface_variant,
+            &M3Palette::default().on_surface_variant,
+        )
     }
 
     #[must_use]
     pub fn on_primary(&self) -> Color {
-        hex_to_color(&self.scheme.colours.on_primary, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x38, 0x1e, 0x72))
+        self.color_or_default(
+            &self.scheme.colours.on_primary,
+            &M3Palette::default().on_primary,
+        )
     }
 
     #[must_use]
     pub fn secondary_container(&self) -> Color {
-        hex_to_color(&self.scheme.colours.secondary_container, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x4a, 0x44, 0x58))
+        self.color_or_default(
+            &self.scheme.colours.secondary_container,
+            &M3Palette::default().secondary_container,
+        )
     }
 
     #[must_use]
     pub fn on_secondary_container(&self) -> Color {
-        hex_to_color(&self.scheme.colours.on_secondary_container, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0xe8, 0xde, 0xf8))
+        self.color_or_default(
+            &self.scheme.colours.on_secondary_container,
+            &M3Palette::default().on_secondary_container,
+        )
     }
 
     #[must_use]
     pub fn outline(&self) -> Color {
-        hex_to_color(&self.scheme.colours.outline, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x93, 0x8f, 0x99))
+        self.color_or_default(&self.scheme.colours.outline, &M3Palette::default().outline)
     }
 
     #[must_use]
     pub fn outline_variant(&self) -> Color {
-        hex_to_color(&self.scheme.colours.outline_variant, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x49, 0x45, 0x4f))
+        self.color_or_default(
+            &self.scheme.colours.outline_variant,
+            &M3Palette::default().outline_variant,
+        )
     }
 
     #[must_use]
     pub fn surface_container_high(&self) -> Color {
-        hex_to_color(&self.scheme.colours.surface_container_high, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x2b, 0x29, 0x30))
+        self.color_or_default(
+            &self.scheme.colours.surface_container_high,
+            &M3Palette::default().surface_container_high,
+        )
     }
 
     #[must_use]
     pub fn surface_container_highest(&self) -> Color {
-        hex_to_color(&self.scheme.colours.surface_container_highest, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0x36, 0x34, 0x3b))
+        self.color_or_default(
+            &self.scheme.colours.surface_container_highest,
+            &M3Palette::default().surface_container_highest,
+        )
     }
 
     #[must_use]
@@ -172,14 +195,6 @@ impl UiTheme {
     }
 
     #[must_use]
-    pub fn title_font(&self) -> Font {
-        match self.font_title_family.as_deref().or(self.font_body_family.as_deref()) {
-            Some(name) => Font::with_name(intern_font_name(name)),
-            None => Font::DEFAULT,
-        }
-    }
-
-    #[must_use]
     pub fn title_size_px(&self) -> f32 {
         pt_to_px_at_dpi(self.tokens.font_title_medium, self.dpi)
     }
@@ -196,8 +211,20 @@ impl UiTheme {
 
     #[must_use]
     pub fn error(&self) -> Color {
-        hex_to_color(&self.scheme.colours.error, 1.0)
-            .unwrap_or_else(|| Color::from_rgb8(0xf2, 0xb8, 0xb5))
+        self.color_or_default(&self.scheme.colours.error, &M3Palette::default().error)
+    }
+
+    #[must_use]
+    pub fn success(&self) -> Color {
+        self.color_or_default(&self.scheme.colours.success, &M3Palette::default().success)
+    }
+
+    #[must_use]
+    pub fn tertiary(&self) -> Color {
+        self.color_or_default(
+            &self.scheme.colours.tertiary,
+            &M3Palette::default().tertiary,
+        )
     }
 
     #[must_use]
@@ -206,8 +233,8 @@ impl UiTheme {
             background: self.surface(),
             text: self.on_surface(),
             primary: self.primary(),
-            success: Color::from_rgb8(0x81, 0xc9, 0x95),
-            warning: Color::from_rgb8(0xfd, 0xd6, 0x63),
+            success: self.success(),
+            warning: self.tertiary(),
             danger: self.error(),
         };
         iced_core::Theme::custom("Caelestia M3".to_string(), palette)
