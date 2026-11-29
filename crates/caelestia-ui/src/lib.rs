@@ -6,6 +6,7 @@ pub mod components;
 pub mod drawers;
 pub mod shaders;
 pub mod state;
+pub mod surfaces;
 pub mod theme;
 
 pub const CRATE_NAME: &str = "caelestia-ui";

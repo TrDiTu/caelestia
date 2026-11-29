@@ -18,8 +18,9 @@ pub use buttons::{
 };
 pub use containers::{fade_list, fade_scrollable, styled_list, styled_scrollable};
 pub use controls::{
-    circular_indicator, circular_progress, filled_slider, loading_indicator, m3_progress_bar,
-    m3_slider, m3_spin_box, m3_switch, slider_row,
+    CircularProgressStyle, circular_indicator, circular_progress, circular_progress_styled,
+    filled_slider, loading_indicator, m3_progress_bar, m3_slider, m3_spin_box, m3_switch,
+    slider_row,
 };
 pub use effects::{alpha_mask, ambient_glow, coloured_icon, colouriser, inner_border, m3_shadow};
 pub use filedialog::{
@@ -43,6 +44,7 @@ pub use primitives::{
     styled_text,
 };
 pub use widgets::{
-    calendar_month, calendar_month_slide, cover_art, dock_item, dock_launch_indicator,
-    extra_indicator, weather_cards,
+    TabItem, calendar_month, calendar_month_slide, calendar_month_with_events, cover_art,
+    cover_art_with_image, dashboard_tabs, dock_item, dock_launch_indicator, extra_indicator,
+    weather_cards,
 };

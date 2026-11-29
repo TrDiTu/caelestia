@@ -298,3 +298,23 @@ fn wave3_specialized_components_construct_without_panic() {
         &[19.0, 20.0, 22.0, 23.0, 21.0, 19.0],
     );
 }
+
+#[test]
+fn dashboard_view_constructs_all_tabs_without_panic() {
+    use caelestia_ui::surfaces::dashboard::{DashboardState, DashboardTab, dashboard_view};
+
+    let theme = UiTheme::fallback();
+    for tab in [
+        DashboardTab::Dash,
+        DashboardTab::Media,
+        DashboardTab::Performance,
+        DashboardTab::Weather,
+        DashboardTab::Notes,
+    ] {
+        let state = DashboardState {
+            active_tab: tab,
+            ..Default::default()
+        };
+        let _view = dashboard_view(&theme, &state, DashboardTab::from_index);
+    }
+}

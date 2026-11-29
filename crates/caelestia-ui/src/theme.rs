@@ -108,6 +108,14 @@ impl UiTheme {
     }
 
     #[must_use]
+    pub fn secondary(&self) -> Color {
+        self.color_or_default(
+            &self.scheme.colours.secondary,
+            &M3Palette::default().secondary,
+        )
+    }
+
+    #[must_use]
     pub fn on_surface(&self) -> Color {
         self.color_or_default(
             &self.scheme.colours.on_surface,

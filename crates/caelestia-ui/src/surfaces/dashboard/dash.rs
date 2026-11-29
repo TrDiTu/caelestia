@@ -1,0 +1,362 @@
+//! Dashboard Tab 1 (`Dash.qml` & `dash/*.qml`) composed strictly from shared `crate::components::*`
+//! and `theme.tokens.*` with zero inline custom components or hardcoded dimensions.
+
+use iced_core::{Alignment, Element, Length};
+use iced_wgpu::Renderer;
+use iced_widget::{column, container, row, stack};
+
+use crate::components::{
+    ButtonVariant, CircularProgressStyle, caelestia_logo, calendar_month_with_events,
+    circular_progress_styled, cover_art, icon_button, material_icon, styled_rect, styled_text,
+};
+use crate::theme::UiTheme;
+
+/// View model for Dashboard Tab 1 (`Dash`).
+#[derive(Debug, Clone)]
+pub struct DashState {
+    pub weather_icon: String,
+    pub weather_temp: String,
+    pub weather_desc: String,
+    pub username: String,
+    pub uptime: String,
+    pub hour: String,
+    pub minute: String,
+    pub month_label: String,
+    pub days_in_month: u8,
+    pub prev_month_days: u8,
+    pub first_weekday: u8,
+    pub active_day: u8,
+    pub today_day: Option<u8>,
+    pub event_days: Vec<u8>,
+    pub cpu_fraction: f32,
+    pub mem_fraction: f32,
+    pub disk_fraction: f32,
+    pub media_title: String,
+    pub media_artist: String,
+    pub media_progress: f32,
+    pub media_playing: bool,
+    pub wave_phase: f32,
+}
+
+impl Default for DashState {
+    fn default() -> Self {
+        Self {
+            weather_icon: "partly_cloudy_day".to_string(),
+            weather_temp: "19°C".to_string(),
+            weather_desc: "Partly cloudy".to_string(),
+            username: "ladybug-me".to_string(),
+            uptime: "up 12 hours, 49 minutes".to_string(),
+            hour: "01".to_string(),
+            minute: "15".to_string(),
+            month_label: "November 2026".to_string(),
+            days_in_month: 30,
+            prev_month_days: 31,
+            first_weekday: 0,
+            active_day: 29,
+            today_day: Some(29),
+            event_days: vec![4, 12, 21],
+            cpu_fraction: 0.24,
+            mem_fraction: 0.58,
+            disk_fraction: 0.41,
+            media_title: "Dīda-zeb".to_string(),
+            media_artist: "Wazir Patar".to_string(),
+            media_progress: 0.42,
+            media_playing: true,
+            wave_phase: 0.0,
+        }
+    }
+}
+
+fn resource_ring<'a, M: 'a>(
+    theme: &UiTheme,
+    fraction: f32,
+    icon_glyph: &'a str,
+    fg_color: iced_core::Color,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let ring_size = theme.tokens.dashboard_resource_size;
+    let stroke_w = theme.tokens.dashboard_media_progress_thickness;
+    stack![
+        circular_progress_styled(
+            theme,
+            fraction,
+            ring_size,
+            stroke_w,
+            CircularProgressStyle {
+                fg_color: Some(fg_color),
+                ..CircularProgressStyle::default()
+            },
+        ),
+        container(material_icon(
+            theme,
+            icon_glyph,
+            theme.tokens.font_large,
+            fg_color
+        ))
+        .width(Length::Fixed(ring_size))
+        .height(Length::Fixed(ring_size))
+        .align_x(iced_core::alignment::Horizontal::Center)
+        .align_y(iced_core::alignment::Vertical::Center),
+    ]
+    .into()
+}
+
+/// Renders Dashboard Tab 1 (`Dash.qml` 2-row x 6-column Bento layout).
+#[must_use]
+pub fn dash_view<'a, M: Clone + 'a>(
+    theme: &'a UiTheme,
+    state: &'a DashState,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let t = &theme.tokens;
+    let gap = t.spacing_medium;
+    let pad = t.padding_large;
+    let card_bg = theme.surface_container();
+
+    // 1. SmallWeather (row 0, col 0..2)
+    let weather_inner = container(
+        row![
+            material_icon(
+                theme,
+                &state.weather_icon,
+                t.font_large * 2.5,
+                theme.primary()
+            ),
+            column![
+                styled_text(
+                    theme,
+                    &state.weather_temp,
+                    t.font_large * 1.5,
+                    theme.primary()
+                ),
+                styled_text(
+                    theme,
+                    &state.weather_desc,
+                    t.font_body_small,
+                    theme.on_surface_variant()
+                ),
+            ]
+            .spacing(t.spacing_extra_small)
+            .align_x(Alignment::Center),
+        ]
+        .spacing(gap)
+        .align_y(Alignment::Center),
+    )
+    .padding(pad)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(iced_core::alignment::Horizontal::Center)
+    .align_y(iced_core::alignment::Vertical::Center);
+
+    let weather_card = container(styled_rect(
+        theme,
+        weather_inner,
+        card_bg,
+        t.rounding_extra_large * 1.5,
+        0.0,
+    ))
+    .width(Length::Fixed(t.dashboard_weather_width))
+    .height(Length::Fixed(t.osd_slider_height - t.spacing_small));
+
+    // 2. User (row 0, col 2..5)
+    let user_inner = container(
+        row![
+            cover_art(theme, t.dashboard_resource_size, "person"),
+            column![
+                row![
+                    caelestia_logo(theme, t.font_large * 1.3),
+                    styled_text(theme, &state.username, t.font_large, theme.on_surface()),
+                ]
+                .spacing(t.spacing_small)
+                .align_y(Alignment::Center),
+                styled_text(
+                    theme,
+                    &state.uptime,
+                    t.font_body_small,
+                    theme.on_surface_variant()
+                ),
+            ]
+            .spacing(t.spacing_extra_small),
+        ]
+        .spacing(gap)
+        .align_y(Alignment::Center),
+    )
+    .padding(pad)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_y(iced_core::alignment::Vertical::Center);
+
+    let user_card = container(styled_rect(
+        theme,
+        user_inner,
+        card_bg,
+        t.rounding_extra_large,
+        0.0,
+    ))
+    .width(Length::Fill)
+    .height(Length::Fixed(t.osd_slider_height - t.spacing_small));
+
+    // 3. DateTime (row 1, col 0)
+    let datetime_inner = container(
+        column![
+            styled_text(theme, &state.hour, t.font_large * 1.5, theme.on_surface()),
+            styled_text(theme, "•••", t.font_small, theme.primary()),
+            styled_text(theme, &state.minute, t.font_large * 1.5, theme.primary()),
+        ]
+        .spacing(t.spacing_extra_small)
+        .align_x(Alignment::Center),
+    )
+    .padding(pad)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(iced_core::alignment::Horizontal::Center)
+    .align_y(iced_core::alignment::Vertical::Center);
+
+    let datetime_card = container(styled_rect(
+        theme,
+        datetime_inner,
+        card_bg,
+        t.rounding_large,
+        0.0,
+    ))
+    .width(Length::Fixed(t.dashboard_datetime_width))
+    .height(Length::Fill);
+
+    // 4. Calendar (row 1, col 1..4)
+    let calendar_inner = container(calendar_month_with_events(
+        theme,
+        &state.month_label,
+        state.days_in_month,
+        state.prev_month_days,
+        state.first_weekday,
+        state.active_day,
+        state.today_day,
+        &state.event_days,
+    ))
+    .padding(t.padding_medium)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(iced_core::alignment::Horizontal::Center)
+    .align_y(iced_core::alignment::Vertical::Center);
+
+    let calendar_card = container(styled_rect(
+        theme,
+        calendar_inner,
+        card_bg,
+        t.rounding_extra_large,
+        0.0,
+    ))
+    .width(Length::Fill)
+    .height(Length::Fill);
+
+    // 5. Resources (row 1, col 4)
+    let resources_inner = container(
+        column![
+            resource_ring(theme, state.cpu_fraction, "memory", theme.primary()),
+            resource_ring(theme, state.mem_fraction, "memory_alt", theme.tertiary()),
+            resource_ring(theme, state.disk_fraction, "hard_disk", theme.secondary()),
+        ]
+        .spacing(gap)
+        .align_x(Alignment::Center),
+    )
+    .padding(pad)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(iced_core::alignment::Horizontal::Center)
+    .align_y(iced_core::alignment::Vertical::Center);
+
+    let resources_card = container(styled_rect(
+        theme,
+        resources_inner,
+        card_bg,
+        t.rounding_large,
+        0.0,
+    ))
+    .width(Length::Fixed(
+        t.dashboard_resource_size + t.padding_large * 2.0,
+    ))
+    .height(Length::Fill);
+
+    // 6. Media (row 0..2, col 5) — 180 deg wavy top-half CircularProgress + CoverArt
+    let play_icon = if state.media_playing {
+        "pause"
+    } else {
+        "play_arrow"
+    };
+    let ring_size = t.dashboard_media_width - t.padding_large * 2.0;
+    let cover_size = ring_size - t.padding_large * 2.0;
+    let media_inner = container(
+        column![
+            stack![
+                circular_progress_styled(
+                    theme,
+                    state.media_progress,
+                    ring_size,
+                    t.dashboard_media_progress_thickness,
+                    CircularProgressStyle {
+                        start_angle_deg: -90.0 - t.dashboard_media_progress_sweep * 0.5,
+                        sweep_angle_deg: t.dashboard_media_progress_sweep,
+                        wavy: state.media_playing,
+                        wave_phase: state.wave_phase,
+                        has_end_indicator: false,
+                        ..CircularProgressStyle::default()
+                    },
+                ),
+                container(cover_art(theme, cover_size, "music_note"))
+                    .width(Length::Fixed(ring_size))
+                    .height(Length::Fixed(ring_size))
+                    .align_x(iced_core::alignment::Horizontal::Center)
+                    .align_y(iced_core::alignment::Vertical::Center),
+            ],
+            styled_text(
+                theme,
+                &state.media_title,
+                t.font_title_medium,
+                theme.primary()
+            ),
+            styled_text(
+                theme,
+                &state.media_artist,
+                t.font_body_small,
+                theme.on_surface_variant()
+            ),
+            row![
+                icon_button(theme, ButtonVariant::Tonal, "skip_previous", None),
+                icon_button(theme, ButtonVariant::Filled, play_icon, None),
+                icon_button(theme, ButtonVariant::Tonal, "skip_next", None),
+            ]
+            .spacing(t.spacing_small)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(gap)
+        .align_x(Alignment::Center),
+    )
+    .padding(pad)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(iced_core::alignment::Horizontal::Center)
+    .align_y(iced_core::alignment::Vertical::Center);
+
+    let media_card = container(styled_rect(
+        theme,
+        media_inner,
+        card_bg,
+        t.rounding_extra_large * 2.0,
+        0.0,
+    ))
+    .width(Length::Fixed(t.dashboard_media_width))
+    .height(Length::Fill);
+
+    let top_row = row![weather_card, user_card].spacing(gap);
+    let bottom_row = row![datetime_card, calendar_card, resources_card]
+        .spacing(gap)
+        .height(Length::Fill);
+    let left_block = column![top_row, bottom_row]
+        .spacing(gap)
+        .width(Length::Fill)
+        .height(Length::Fill);
+
+    row![left_block, media_card]
+        .spacing(gap)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+}

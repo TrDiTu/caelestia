@@ -225,6 +225,7 @@ pub struct Tokens {
     pub rounding_medium: f32,
     pub rounding_normal: f32,
     pub rounding_large: f32,
+    pub rounding_extra_large: f32,
     pub rounding_full: f32,
     pub font_small: f32,
     pub font_normal: f32,
@@ -236,6 +237,14 @@ pub struct Tokens {
     pub notifs_width: f32,
     pub osd_slider_width: f32,
     pub osd_slider_height: f32,
+    pub dashboard_weather_width: f32,
+    pub dashboard_user_width: f32,
+    pub dashboard_datetime_width: f32,
+    pub dashboard_media_width: f32,
+    pub dashboard_media_progress_sweep: f32,
+    pub dashboard_media_progress_thickness: f32,
+    pub dashboard_tab_indicator_spacing: f32,
+    pub dashboard_resource_size: f32,
 }
 
 impl Tokens {
@@ -261,6 +270,7 @@ impl Tokens {
             rounding_medium: 12.0 * r,
             rounding_normal: 12.0 * r,
             rounding_large: 16.0 * r,
+            rounding_extra_large: 28.0 * r,
             rounding_full: 9999.0,
             font_small: 11.0 * f,
             font_normal: 13.0 * f,
@@ -272,6 +282,14 @@ impl Tokens {
             notifs_width: 430.0,
             osd_slider_width: 30.0,
             osd_slider_height: 150.0,
+            dashboard_weather_width: 275.0,
+            dashboard_user_width: 400.0,
+            dashboard_datetime_width: 110.0,
+            dashboard_media_width: 200.0,
+            dashboard_media_progress_sweep: 180.0,
+            dashboard_media_progress_thickness: 5.0,
+            dashboard_tab_indicator_spacing: 5.0,
+            dashboard_resource_size: 62.0,
         }
     }
 }

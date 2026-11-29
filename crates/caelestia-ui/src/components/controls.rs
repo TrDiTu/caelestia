@@ -430,11 +430,42 @@ pub fn m3_progress_bar<'a, M: 'a>(
     .into()
 }
 
+/// Configuration for `circular_progress_styled` matching `CircularProgress.qml`.
+#[derive(Debug, Clone, Copy)]
+pub struct CircularProgressStyle {
+    pub start_angle_deg: f32,
+    pub sweep_angle_deg: f32,
+    pub fg_color: Option<Color>,
+    pub bg_color: Option<Color>,
+    pub wavy: bool,
+    pub wave_frequency: f32,
+    pub wave_amplitude: f32,
+    pub wave_phase: f32,
+    pub has_end_indicator: bool,
+}
+
+impl Default for CircularProgressStyle {
+    fn default() -> Self {
+        Self {
+            start_angle_deg: -90.0,
+            sweep_angle_deg: 360.0,
+            fg_color: None,
+            bg_color: None,
+            wavy: false,
+            wave_frequency: 8.0,
+            wave_amplitude: 0.5,
+            wave_phase: 0.0,
+            has_end_indicator: true,
+        }
+    }
+}
+
 struct CircularProgressCanvas {
     fraction: f32,
     stroke_w: f32,
     fg: Color,
     bg: Color,
+    style: CircularProgressStyle,
 }
 
 impl<M> canvas::Program<M, iced_core::Theme, Renderer> for CircularProgressCanvas {
@@ -450,21 +481,49 @@ impl<M> canvas::Program<M, iced_core::Theme, Renderer> for CircularProgressCanva
     ) -> Vec<canvas::Geometry<Renderer>> {
         let mut frame = Frame::new(renderer, bounds.size());
         let center = Point::new(bounds.width * 0.5, bounds.height * 0.5);
-        let radius = (bounds.width.min(bounds.height) - self.stroke_w) * 0.5;
-        let frac = self.fraction.clamp(0.0, 1.0);
-        let start = -PI * 0.5;
-        let sweep = frac * 2.0 * PI;
-        let gap_rad = 0.28_f32;
+        let amp_mult = if self.style.wavy {
+            self.style.wave_amplitude.max(0.0)
+        } else {
+            0.0
+        };
+        let radius = ((bounds.width.min(bounds.height) - self.stroke_w * (1.0 + amp_mult * 2.0))
+            * 0.5)
+            .max(2.0);
+        let frac = self.fraction.clamp(0.003, 1.0);
+        let start = self.style.start_angle_deg.to_radians();
+        let total_sweep = self.style.sweep_angle_deg.clamp(1.0, 360.0).to_radians();
+        let active_sweep = frac * total_sweep;
+        let gap_rad = (self.stroke_w * 1.5 / radius).min(total_sweep * 0.15);
 
-        if sweep > 0.05 {
-            let active = Path::new(|b| {
-                b.arc(canvas::path::Arc {
-                    center,
-                    radius,
-                    start_angle: iced_core::Radians(start),
-                    end_angle: iced_core::Radians(start + sweep),
-                });
-            });
+        if active_sweep > 0.03 {
+            let active = if self.style.wavy && amp_mult > 0.0 {
+                let amp_px = self.stroke_w * amp_mult;
+                let steps = 72usize;
+                let cycles = self.style.wave_frequency * (total_sweep / (2.0 * PI));
+                Path::new(|b| {
+                    for i in 0..=steps {
+                        let u = i as f32 / steps as f32;
+                        let angle = start + active_sweep * u;
+                        let wave = (u * frac * cycles * 2.0 * PI + self.style.wave_phase).sin();
+                        let r = radius + amp_px * wave;
+                        let pt = Point::new(center.x + r * angle.cos(), center.y + r * angle.sin());
+                        if i == 0 {
+                            b.move_to(pt);
+                        } else {
+                            b.line_to(pt);
+                        }
+                    }
+                })
+            } else {
+                Path::new(|b| {
+                    b.arc(canvas::path::Arc {
+                        center,
+                        radius,
+                        start_angle: iced_core::Radians(start),
+                        end_angle: iced_core::Radians(start + active_sweep),
+                    });
+                })
+            };
             frame.stroke(
                 &active,
                 Stroke::default()
@@ -474,9 +533,14 @@ impl<M> canvas::Program<M, iced_core::Theme, Renderer> for CircularProgressCanva
             );
         }
 
-        let rem_start = start + sweep + gap_rad;
-        let rem_end = start + 2.0 * PI - gap_rad;
-        if rem_end > rem_start + 0.05 {
+        let end_gap = if self.style.sweep_angle_deg < 359.5 {
+            0.0
+        } else {
+            gap_rad
+        };
+        let rem_start = start + active_sweep + gap_rad;
+        let rem_end = start + total_sweep - end_gap;
+        if rem_end > rem_start + 0.03 {
             let rem = Path::new(|b| {
                 b.arc(canvas::path::Arc {
                     center,
@@ -492,15 +556,39 @@ impl<M> canvas::Program<M, iced_core::Theme, Renderer> for CircularProgressCanva
                     .with_width(self.stroke_w)
                     .with_line_cap(canvas::LineCap::Round),
             );
-            let dot = Point::new(
-                center.x + radius * rem_end.cos(),
-                center.y + radius * rem_end.sin(),
-            );
-            frame.fill(&Path::circle(dot, self.stroke_w * 0.25), self.fg);
+            if self.style.has_end_indicator {
+                let dot = Point::new(
+                    center.x + radius * rem_end.cos(),
+                    center.y + radius * rem_end.sin(),
+                );
+                frame.fill(&Path::circle(dot, (self.stroke_w * 0.3).min(2.5)), self.fg);
+            }
         }
 
         vec![frame.into_geometry()]
     }
+}
+
+/// Material 3 Expressive circular progress ring with wavy/sweep/color options (`CircularProgress.qml`).
+pub fn circular_progress_styled<'a, M: 'a>(
+    theme: &UiTheme,
+    fraction: f32,
+    size_px: f32,
+    stroke_w: f32,
+    style: CircularProgressStyle,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    Canvas::new(CircularProgressCanvas {
+        fraction,
+        stroke_w,
+        fg: style.fg_color.unwrap_or_else(|| theme.primary()),
+        bg: style
+            .bg_color
+            .unwrap_or_else(|| theme.secondary_container()),
+        style,
+    })
+    .width(Length::Fixed(size_px))
+    .height(Length::Fixed(size_px))
+    .into()
 }
 
 /// Material 3 Expressive circular progress ring with gap and end dot (`CircularProgress.qml`).
@@ -510,15 +598,13 @@ pub fn circular_progress<'a, M: 'a>(
     size_px: f32,
     stroke_w: f32,
 ) -> Element<'a, M, iced_core::Theme, Renderer> {
-    Canvas::new(CircularProgressCanvas {
+    circular_progress_styled(
+        theme,
         fraction,
+        size_px,
         stroke_w,
-        fg: theme.primary(),
-        bg: theme.secondary_container(),
-    })
-    .width(Length::Fixed(size_px))
-    .height(Length::Fixed(size_px))
-    .into()
+        CircularProgressStyle::default(),
+    )
 }
 
 /// Indeterminate rotating arc spinner (`CircularIndicator.qml`).
