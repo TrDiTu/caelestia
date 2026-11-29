@@ -7,6 +7,8 @@ pub mod image_cache;
 pub mod ipc;
 pub mod ocr;
 pub mod quickshare;
+pub mod services;
+pub mod system;
 pub mod telemetry;
 pub mod utils;
 
@@ -32,6 +34,8 @@ pub enum CoreError {
     Ocr(String),
     #[error("crypto error: {0}")]
     Crypto(String),
+    #[error("HTTP error: {0}")]
+    Http(String),
     #[error("security violation: {0}")]
     Security(String),
     #[error("timeout: {0}")]

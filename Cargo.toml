@@ -84,3 +84,5 @@ iced_wgpu = { version = "0.14.0", features = ["image", "geometry"] }
 iced_widget = { version = "0.14.0", features = ["image", "canvas"] }
 bytemuck = { version = "1", features = ["derive"] }
 futures = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

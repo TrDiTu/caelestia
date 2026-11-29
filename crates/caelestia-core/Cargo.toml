@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 aes-gcm.workspace = true
 base64.workspace = true
+chrono.workspace = true
 dirs.workspace = true
 hex.workspace = true
 hkdf.workspace = true
@@ -22,6 +23,7 @@ p256.workspace = true
 pipewire.workspace = true
 prost.workspace = true
 rand.workspace = true
+reqwest.workspace = true
 rustfft.workspace = true
 rustix.workspace = true
 serde.workspace = true
