@@ -79,4 +79,6 @@ iced_core = "0.14.0"
 iced_graphics = "0.14.0"
 iced_runtime = "0.14.0"
 iced_wgpu = "0.14.0"
+iced_widget = "0.14.0"
+bytemuck = { version = "1", features = ["derive"] }
 futures = "0.3"

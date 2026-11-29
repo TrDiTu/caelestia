@@ -9,7 +9,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+bytemuck.workspace = true
 caelestia-config = { path = "../caelestia-config" }
 caelestia-core = { path = "../caelestia-core" }
 caelestia-wayland = { path = "../caelestia-wayland" }
-thiserror.workspace = true
+dirs.workspace = true
+iced_core.workspace = true
+iced_wgpu.workspace = true
+iced_widget.workspace = true
+serde_json.workspace = true
+wgpu.workspace = true
