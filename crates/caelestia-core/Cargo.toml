@@ -9,9 +9,30 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+aes-gcm.workspace = true
+base64.workspace = true
+dirs.workspace = true
+hex.workspace = true
+hkdf.workspace = true
+hmac.workspace = true
+image.workspace = true
+ocrs.workspace = true
+rten.workspace = true
+p256.workspace = true
 pipewire.workspace = true
+prost.workspace = true
+rand.workspace = true
 rustfft.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 sysinfo.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 zbus.workspace = true
+zeroize.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true

@@ -1,8 +1,14 @@
 //! Core desktop services: D-Bus, PipeWire, FFT, QuickShare, AppDB, and OCR.
 
+pub mod appdb;
 pub mod audio;
 pub mod dbus;
+pub mod image_cache;
+pub mod ipc;
+pub mod ocr;
+pub mod quickshare;
 pub mod telemetry;
+pub mod utils;
 
 use thiserror::Error;
 
@@ -16,8 +22,22 @@ pub enum CoreError {
     DBusFdo(#[from] zbus::fdo::Error),
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("image error: {0}")]
+    Image(#[from] image::ImageError),
     #[error("PipeWire error: {0}")]
     PipeWire(String),
+    #[error("OCR error: {0}")]
+    Ocr(String),
+    #[error("crypto error: {0}")]
+    Crypto(String),
+    #[error("security violation: {0}")]
+    Security(String),
+    #[error("timeout: {0}")]
+    Timeout(String),
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
     #[error("missing environment variable: {0}")]
     MissingEnv(&'static str),
 }
