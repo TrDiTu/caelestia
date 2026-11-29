@@ -77,5 +77,7 @@ mod tests {
         assert!(Cli::try_parse_from(["caelestia", "wallpaper", "-p"]).is_ok());
         assert!(Cli::try_parse_from(["caelestia", "screenshot", "--region"]).is_ok());
         assert!(Cli::try_parse_from(["caelestia", "record", "status"]).is_ok());
+        assert!(Cli::try_parse_from(["caelestia", "check-updates"]).is_ok());
+        assert!(Cli::try_parse_from(["caelestia", "update"]).is_ok());
     }
 }

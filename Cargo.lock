@@ -473,6 +473,7 @@ dependencies = [
  "iced_core",
  "iced_wgpu",
  "iced_widget",
+ "naga",
  "serde_json",
  "wgpu",
 ]
