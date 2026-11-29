@@ -175,45 +175,59 @@ pub fn calendar_month<'a, M: Clone + 'a>(
 
     let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
         .into_iter()
-        .fold(row![].spacing(4.0), |r, day| {
+        .fold(row![].width(Length::Fill).spacing(2.0), |r, day| {
             r.push(
-                text(day)
-                    .font(theme.sans_font())
-                    .size(theme.small_size_px())
-                    .color(theme.on_surface_variant())
-                    .width(Length::Fixed(30.0))
-                    .align_x(iced_core::alignment::Horizontal::Center),
+                container(
+                    text(day)
+                        .font(theme.sans_font())
+                        .size(theme.small_size_px())
+                        .color(theme.on_surface_variant()),
+                )
+                .width(Length::FillPortion(1))
+                .height(Length::Fixed(20.0))
+                .align_x(iced_core::alignment::Horizontal::Center)
+                .align_y(iced_core::alignment::Vertical::Center),
             )
         });
 
-    let mut grid = column![header, weekdays].spacing(4.0);
+    let mut grid = column![header, weekdays].width(Length::Fill).spacing(2.0);
     let offset = (first_weekday % 7) as usize;
     let total_cells = offset + days_in_month as usize;
     let rows_count = total_cells.div_ceil(7);
 
     for row_idx in 0..rows_count {
-        let mut r = row![].spacing(4.0);
+        let mut r = row![].width(Length::Fill).spacing(2.0);
         for col_idx in 0..7 {
             let cell = row_idx * 7 + col_idx;
             if cell < offset || cell >= total_cells {
-                r = r.push(Space::new().width(30.0).height(30.0));
+                r = r.push(
+                    Space::new()
+                        .width(Length::FillPortion(1))
+                        .height(Length::Fixed(20.0)),
+                );
                 continue;
             }
             let day = (cell - offset + 1) as u8;
             let day_str = format!("{day}");
             if day == active_day {
-                let badge = cookie_polygon_canvas(theme.primary(), 9.0, 30.0, 0.12);
+                let badge = cookie_polygon_canvas(theme.primary(), 9.0, 20.0, 0.12);
                 let num = container(
                     text(day_str)
                         .font(theme.sans_font())
                         .size(theme.small_size_px())
                         .color(theme.on_primary()),
                 )
-                .width(Length::Fixed(30.0))
-                .height(Length::Fixed(30.0))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill);
-                r = r.push(stack![badge, num]);
+                .width(Length::Fixed(20.0))
+                .height(Length::Fixed(20.0))
+                .align_x(iced_core::alignment::Horizontal::Center)
+                .align_y(iced_core::alignment::Vertical::Center);
+                r = r.push(
+                    container(stack![badge, num])
+                        .width(Length::FillPortion(1))
+                        .height(Length::Fixed(20.0))
+                        .align_x(iced_core::alignment::Horizontal::Center)
+                        .align_y(iced_core::alignment::Vertical::Center),
+                );
             } else {
                 r = r.push(
                     container(
@@ -222,10 +236,10 @@ pub fn calendar_month<'a, M: Clone + 'a>(
                             .size(theme.small_size_px())
                             .color(theme.on_surface()),
                     )
-                    .width(Length::Fixed(30.0))
-                    .height(Length::Fixed(30.0))
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fill),
+                    .width(Length::FillPortion(1))
+                    .height(Length::Fixed(20.0))
+                    .align_x(iced_core::alignment::Horizontal::Center)
+                    .align_y(iced_core::alignment::Vertical::Center),
                 );
             }
         }
@@ -235,7 +249,8 @@ pub fn calendar_month<'a, M: Clone + 'a>(
     let surface = theme.surface_container();
     let radius = theme.tokens.rounding_medium;
     container(grid)
-        .padding(theme.tokens.padding_medium)
+        .width(Length::Fill)
+        .padding(4.0)
         .style(move |_t| container::Style {
             background: Some(surface.into()),
             border: Border {
