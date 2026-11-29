@@ -35,6 +35,7 @@ pub struct UiTheme {
     pub tokens: Tokens,
     pub font_body_family: Option<String>,
     pub font_title_family: Option<String>,
+    pub font_icon_family: Option<String>,
     pub dpi: f32,
 }
 
@@ -51,6 +52,7 @@ impl UiTheme {
             tokens,
             font_body_family: non_empty(&config.appearance.font.body.family),
             font_title_family: non_empty(&config.appearance.font.title.family),
+            font_icon_family: non_empty(&config.appearance.font.icon.family),
             dpi: 96.0,
         }
     }
@@ -192,6 +194,43 @@ impl UiTheme {
             Some(name) => Font::with_name(intern_font_name(name)),
             None => Font::DEFAULT,
         }
+    }
+
+    #[must_use]
+    pub fn icon_font(&self) -> Font {
+        match self.font_icon_family.as_deref() {
+            Some(name) => Font::with_name(intern_font_name(name)),
+            None => Font::with_name("Material Symbols Rounded"),
+        }
+    }
+
+    #[must_use]
+    pub fn surface_container_low(&self) -> Color {
+        self.color_or_default(
+            &self.scheme.colours.surface_container_low,
+            &M3Palette::default().surface_container_low,
+        )
+    }
+
+    #[must_use]
+    pub fn primary_container(&self) -> Color {
+        self.color_or_default(
+            &self.scheme.colours.primary_container,
+            &M3Palette::default().primary_container,
+        )
+    }
+
+    #[must_use]
+    pub fn on_primary_container(&self) -> Color {
+        self.color_or_default(
+            &self.scheme.colours.on_primary_container,
+            &M3Palette::default().on_primary_container,
+        )
+    }
+
+    #[must_use]
+    pub fn shadow_color(&self) -> Color {
+        self.color_or_default(&self.scheme.colours.shadow, &M3Palette::default().shadow)
     }
 
     #[must_use]

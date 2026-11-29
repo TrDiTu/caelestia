@@ -87,3 +87,96 @@ fn changing_language_in_config_toml_reloads_ui_translations()
     assert_eq!(state.translations.tr("AboutPage", "About"), "À propos");
     Ok(())
 }
+
+#[test]
+fn wave1_components_construct_without_panic() {
+    use std::path::Path;
+
+    use caelestia_ui::components::*;
+    use iced_core::{ContentFit, Length};
+    use iced_widget::tooltip;
+
+    let theme = UiTheme::fallback();
+
+    let _rect = styled_rect::<()>(
+        &theme,
+        styled_text::<()>(&theme, "Hello", theme.body_size_px(), theme.on_surface()),
+        theme.surface_container(),
+        theme.tokens.rounding_medium,
+        1.0,
+    );
+    let _icon = material_icon::<()>(&theme, "home", theme.title_size_px(), theme.primary());
+    let _hdr = section_header::<()>(&theme, "Title", Some("Subtitle"));
+
+    let _c = ColorAnim::lerp(theme.surface(), theme.primary(), 0.5);
+    let _off = SpringOffset::lerp(
+        SpringOffset::default(),
+        SpringOffset { x: 10.0, y: 0.0 },
+        0.5,
+    );
+    let _lazy_off = lazy_animated::<()>(false, || {
+        styled_text(&theme, "Hidden", theme.body_size_px(), theme.on_surface())
+    });
+
+    let _b1 = text_button(&theme, ButtonVariant::Filled, "Save", Some(()));
+    let _b2 = icon_button(&theme, ButtonVariant::Tonal, "settings", Some(()));
+    let _b3 = icon_text_button(&theme, ButtonVariant::Outlined, "add", "New", Some(()));
+    let _b4 = toggle_button(&theme, true, "Active", Some(()));
+    let _b5 = split_button(&theme, "Run", Some(()), Some(()));
+    let _b6 = split_button_row(
+        &theme,
+        vec![text_button(&theme, ButtonVariant::Text, "A", Some(()))],
+    );
+    let _b7 = setting_reset_button(&theme, Some(()));
+
+    let _cb = m3_checkbox(&theme, "Enable", true, |_| ());
+    let _rb = m3_radio_button(&theme, "Option", 1u8, Some(1u8), |_| ());
+    let _sb = search_bar(&theme, "Search...", "", |_| ());
+
+    let _row = list_row(
+        &theme,
+        "Row",
+        Some("Sub"),
+        None::<iced_core::Element<'_, (), _, _>>,
+    );
+    let _mi = m3_menu_item(&theme, Some("edit"), "Rename", Some(()));
+    let _tt = m3_tooltip::<()>(
+        &theme,
+        styled_text::<()>(&theme, "Hover", theme.body_size_px(), theme.on_surface()),
+        "Tooltip",
+        tooltip::Position::Bottom,
+    );
+    let _pa = pointer_area(
+        styled_text(&theme, "Tap", theme.body_size_px(), theme.on_surface()),
+        Some(()),
+    );
+    let _sc = styled_list(&theme, vec![list_row::<()>(&theme, "Item", None, None)]);
+    let _sh = m3_shadow(&theme, 2);
+
+    let dummy = Path::new("/nonexistent.png");
+    let _img = caching_image::<()>(
+        dummy,
+        Length::Fixed(32.0),
+        Length::Fixed(32.0),
+        ContentFit::Cover,
+    );
+    let _ico = caching_icon::<()>(dummy, 24.0);
+    let _fade = fade_image::<()>(dummy, Length::Fixed(32.0), Length::Fixed(32.0), 0.8);
+
+    let _cal = calendar_month_slide::<()>(
+        SpringOffset::default(),
+        styled_text::<()>(&theme, "Nov", theme.body_size_px(), theme.on_surface()),
+    );
+    let _dock = dock_item(&theme, "terminal", true, true, Some(()));
+    let _ext = extra_indicator::<()>(&theme, 3);
+
+    let _fd = file_dialog(
+        &theme,
+        "Open File",
+        vec!["Home", "Downloads"],
+        vec!["notes.md", "config.toml"],
+        "config.toml",
+        Some(()),
+        Some(()),
+    );
+}
