@@ -10,9 +10,15 @@ use caelestia_core::appdb::AppDb;
 use caelestia_core::dbus::notifications::NotificationStore;
 use caelestia_core::ipc::{IpcRequest, IpcResponse};
 use caelestia_wayland::{
-    Anchor, BridgeCommand, KeyboardInteractivity, Layer, LayerSurfaceSpec, OutputTarget, SurfaceId,
+    Anchor, BlurRect, BridgeCommand, KeyboardInteractivity, Layer, LayerSurfaceSpec, OutputTarget,
+    SurfaceId,
 };
 
+use crate::drawers::registry::{
+    BlobInvertedRectSpec, DrawerId, DrawerRegistry, PanelRegion, RegistryScreenContext,
+};
+use crate::shaders::BlobGroupUniforms;
+use crate::surfaces::dashboard::{DashboardState, DashboardTab, drawer_descriptor};
 use crate::theme::UiTheme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -123,10 +129,18 @@ impl PanelKind {
                 id: self.surface_id(),
                 output: OutputTarget::Auto,
                 layer: Layer::Overlay,
-                anchor: Anchor::TOP | Anchor::RIGHT,
-                size: (420, 600),
+                anchor: Anchor::TOP,
+                size: (
+                    (tokens.dashboard_weather_width
+                        + tokens.dashboard_user_width
+                        + tokens.dashboard_media_width
+                        + tokens.spacing_medium * 2.0
+                        + tokens.padding_large * 2.0)
+                        .round() as u32,
+                    500,
+                ),
                 exclusive_zone: 0,
-                margin: (bar_t as i32 + 4, tokens.padding_medium as i32, 0, 0),
+                margin: (bar_t as i32 + 4, 0, 0, 0),
                 keyboard_interactivity: KeyboardInteractivity::OnDemand,
                 namespace: "caelestia-dashboard".to_string(),
                 visible: true,
@@ -180,6 +194,7 @@ pub enum ShellMsg {
     TogglePanel(PanelKind),
     DockOverlapChanged(bool),
     OsdTriggered { kind: String, value: f32 },
+    SelectDashboardTab(usize),
     ConfigReloaded(Box<ConfigRoot>),
     SchemeReloaded(Box<Scheme>),
     IpcCommand(IpcRequest),
@@ -196,6 +211,8 @@ pub struct ShellState {
     pub last_osd: Option<(String, f32)>,
     pub app_db: AppDb,
     pub notifications: NotificationStore,
+    pub drawer_registry: DrawerRegistry,
+    pub dashboard: DashboardState,
 }
 
 impl ShellState {
@@ -208,6 +225,9 @@ impl ShellState {
             open_panels.insert(PanelKind::Dock);
         }
         let max_notifs = config.notifs.max_notifs.max(1);
+        let mut drawer_registry = DrawerRegistry::new();
+        drawer_registry.register(drawer_descriptor(&config));
+        drawer_registry.ensure_screen("default");
         Self {
             config,
             theme,
@@ -218,6 +238,8 @@ impl ShellState {
             last_osd: None,
             app_db: AppDb::new(),
             notifications: NotificationStore::new(max_notifs),
+            drawer_registry,
+            dashboard: DashboardState::default(),
         }
     }
 
@@ -281,6 +303,12 @@ impl ShellState {
                 self.last_osd = Some((kind, value.clamp(0.0, 1.0)));
                 self.open_panel(PanelKind::Osd)
             }
+            ShellMsg::SelectDashboardTab(idx) => {
+                self.dashboard.active_tab = DashboardTab::from_index(idx);
+                vec![BridgeCommand::RequestRedraw(
+                    PanelKind::Dashboard.surface_id(),
+                )]
+            }
             ShellMsg::ConfigReloaded(cfg) => {
                 self.theme = UiTheme::from_config(self.theme.scheme.clone(), &cfg);
                 if cfg.general.language != self.config.general.language
@@ -289,6 +317,7 @@ impl ShellState {
                     self.translations =
                         TranslationCatalog::load_for_config(dir, &cfg.general.language);
                 }
+                self.drawer_registry.register(drawer_descriptor(&cfg));
                 self.config = *cfg;
                 self.open_panels
                     .iter()
@@ -370,18 +399,110 @@ impl ShellState {
         }
     }
 
+    fn screen_ctx(&self, screen_w: f32, screen_h: f32) -> RegistryScreenContext {
+        let t = &self.theme.tokens;
+        RegistryScreenContext {
+            win_width: screen_w,
+            win_height: screen_h,
+            left_margin: self.config.border.thickness as f32,
+            right_margin: self.config.border.thickness as f32,
+            top_margin: t.bar_inner_width,
+            bottom_margin: self.config.border.thickness as f32,
+            border_thickness: self.config.border.thickness as f32,
+            clamped_border_thickness: self.config.border.thickness as f32,
+            bar_position: self.config.bar.position.clone(),
+            bar_clamped_thickness: t.bar_inner_width,
+            bar_island_margin: 0.0,
+            bar_is_island: false,
+            drag_mask_padding: 0.0,
+            overview_hover_top_left: true,
+            overview_hover_thickness: t.padding_small,
+            focus_grab_active: false,
+            open_dialogs: 0,
+            has_fullscreen: false,
+            actual_fullscreen: false,
+            show_over_fullscreen: false,
+            osd_active: false,
+            context_popout_open: false,
+        }
+    }
+
+    /// Computes `BlobGroupUniforms` for all registered drawers on the primary screen.
+    #[must_use]
+    pub fn dashboard_blob_uniforms(&self, screen_w: f32, screen_h: f32) -> BlobGroupUniforms {
+        let ctx = self.screen_ctx(screen_w, screen_h);
+        self.drawer_registry.to_blob_uniforms(
+            "default",
+            &ctx,
+            self.theme.surface(),
+            self.config.border.smoothing as f32,
+            BlobInvertedRectSpec {
+                enabled: true,
+                border_left: ctx.border_thickness,
+                border_right: ctx.border_thickness,
+                border_top: ctx.top_margin,
+                border_bottom: ctx.border_thickness,
+                border_rounding: self.config.border.rounding as f32,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Computes compositor `BlurRect`s for all open registered drawers.
+    #[must_use]
+    pub fn drawer_blur_rects(&self, screen_w: f32, screen_h: f32) -> Vec<BlurRect> {
+        let ctx = self.screen_ctx(screen_w, screen_h);
+        self.drawer_registry.solve_blur_rects("default", &ctx)
+    }
+
+    fn sync_dashboard_registry(&mut self, open: bool) {
+        self.drawer_registry
+            .set_open("default", DrawerId::Dashboard, open);
+        let spec = PanelKind::Dashboard.default_spec(&self.config);
+        if let Some(st) = self
+            .drawer_registry
+            .state_mut("default", DrawerId::Dashboard)
+        {
+            st.region = PanelRegion {
+                x: 0.0,
+                y: 0.0,
+                width: spec.size.0 as f32,
+                height: spec.size.1 as f32,
+                non_anim_width: spec.size.0 as f32,
+                non_anim_height: spec.size.1 as f32,
+                offset_scale: if open { 0.0 } else { 1.0 },
+                visible: open,
+                radius: self.theme.tokens.rounding_extra_large,
+                deform_scale: 0.1,
+            };
+        }
+    }
+
     fn open_panel(&mut self, panel: PanelKind) -> Vec<BridgeCommand> {
         if !self.open_panels.insert(panel) {
             return vec![BridgeCommand::RequestRedraw(panel.surface_id())];
         }
-        vec![BridgeCommand::CreateSurface(
+        let mut cmds = vec![BridgeCommand::CreateSurface(
             panel.default_spec(&self.config),
-        )]
+        )];
+        if panel == PanelKind::Dashboard {
+            self.sync_dashboard_registry(true);
+            let blurs = self.drawer_blur_rects(1920.0, 1080.0);
+            cmds.push(BridgeCommand::UpdateBlur {
+                id: panel.surface_id(),
+                regions: blurs,
+                visible: true,
+            });
+        }
+        cmds
     }
 
     fn close_panel(&mut self, panel: PanelKind) -> Vec<BridgeCommand> {
         if !self.open_panels.remove(&panel) {
             return Vec::new();
+        }
+        if panel == PanelKind::Dashboard {
+            self.sync_dashboard_registry(false);
         }
         let id = panel.surface_id();
         vec![

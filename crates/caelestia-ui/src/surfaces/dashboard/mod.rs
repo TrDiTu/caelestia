@@ -2,13 +2,45 @@
 
 pub mod dash;
 
+use caelestia_config::schema::ConfigRoot;
+use caelestia_config::theme::Tokens;
 use iced_core::{Alignment, Element, Length};
 use iced_wgpu::Renderer;
 use iced_widget::{column, container};
 
 use crate::components::{TabItem, dashboard_tabs, styled_rect, styled_text};
+use crate::drawers::registry::{DrawerDescriptor, DrawerEdge, DrawerId, DrawerOwnership};
 use crate::theme::UiTheme;
 use dash::{DashState, dash_view};
+
+/// Declarative drawer registration for Dashboard (`1` descriptor drives `DrawerRegistry`).
+#[must_use]
+pub fn drawer_descriptor(config: &ConfigRoot) -> DrawerDescriptor {
+    let tokens = Tokens::from_appearance(&config.appearance);
+    DrawerDescriptor {
+        id: DrawerId::Dashboard,
+        edge: DrawerEdge::Top,
+        ownership: DrawerOwnership::PerScreen,
+        enabled: config
+            .dashboard
+            .fields
+            .get("enabled")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true),
+        wants_keyboard: true,
+        suppress_on_fullscreen: true,
+        is_transient_overlay: true,
+        pinnable: false,
+        counts_for_notif_room: false,
+        in_side_column: false,
+        participates_in_blob_group: true,
+        hover_thickness: tokens.padding_extra_small,
+        show_on_hover: true,
+        drag_threshold: tokens.spacing_large * 1.5,
+        radius: tokens.rounding_extra_large,
+        deform_scale: 0.1,
+    }
+}
 
 /// Available tabs in the Dashboard (`Content.qml`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

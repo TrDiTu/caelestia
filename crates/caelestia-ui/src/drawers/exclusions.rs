@@ -1,7 +1,5 @@
 //! Per-screen exclusion zones and usable work area (`Exclusions.qml`).
 
-use crate::drawers::visibilities::DrawerVisibilities;
-
 /// Logical screen rectangle in output-local coordinates.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LogicalRect {
@@ -30,8 +28,10 @@ pub struct ExclusionsInput<'a> {
     pub border_thickness: i32,
     pub sidebar_enabled: bool,
     pub sidebar_pinned: bool,
+    pub sidebar_open: bool,
+    pub sidebar_suspended: bool,
     pub sidebar_width: i32,
-    pub visibilities: &'a DrawerVisibilities,
+    pub dock_open: bool,
 }
 
 /// Computed 4-edge layer-shell exclusion zones and usable area (`Exclusions.qml`).
@@ -50,7 +50,7 @@ impl ExclusionsState {
     pub fn compute(input: &ExclusionsInput<'_>) -> Self {
         let reserve_sidebar = input.sidebar_pinned
             && input.sidebar_enabled
-            && (input.visibilities.sidebar || input.visibilities.sidebar_suspended);
+            && (input.sidebar_open || input.sidebar_suspended);
 
         let default_border = if input.bar_is_island {
             0
@@ -61,7 +61,7 @@ impl ExclusionsState {
         let dock_additional = if input.dock_enabled
             && input.dock_reserve_space
             && !input.dock_dodge_enabled
-            && (input.dock_persistent || input.visibilities.dock_panel)
+            && (input.dock_persistent || input.dock_open)
         {
             input.dock_content_thickness + input.dock_island_margin
         } else {
@@ -126,11 +126,6 @@ mod tests {
 
     #[test]
     fn computes_usable_area_with_top_bar_and_pinned_sidebar() {
-        let vis = DrawerVisibilities {
-            bar: true,
-            sidebar: true,
-            ..Default::default()
-        };
         let ex = ExclusionsState::compute(&ExclusionsInput {
             screen_width: 1920,
             screen_height: 1080,
@@ -148,8 +143,10 @@ mod tests {
             border_thickness: 8,
             sidebar_enabled: true,
             sidebar_pinned: true,
+            sidebar_open: true,
+            sidebar_suspended: false,
             sidebar_width: 360,
-            visibilities: &vis,
+            dock_open: false,
         });
         assert_eq!(ex.top_exclusion, 40);
         assert_eq!(ex.left_exclusion, 8);

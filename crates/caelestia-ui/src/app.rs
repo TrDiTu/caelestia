@@ -5,7 +5,9 @@ use caelestia_wayland::{
 };
 use iced_widget::Space;
 
-use crate::state::{ShellMsg, ShellState};
+use crate::components::styled_rect;
+use crate::state::{PanelKind, ShellMsg, ShellState};
+use crate::surfaces::dashboard::dashboard_view;
 
 pub struct ShellApp {
     pub state: ShellState,
@@ -47,7 +49,21 @@ impl ShellProgram for ShellApp {
         self.state.theme.to_iced_theme()
     }
 
-    fn view(&self, _surface: SurfaceId) -> Element<'_, Self::Message, Self::Theme, Renderer> {
+    fn view(&self, surface: SurfaceId) -> Element<'_, Self::Message, Self::Theme, Renderer> {
+        if surface == PanelKind::Dashboard.surface_id() {
+            let content = dashboard_view(
+                &self.state.theme,
+                &self.state.dashboard,
+                ShellMsg::SelectDashboardTab,
+            );
+            return styled_rect(
+                &self.state.theme,
+                content,
+                self.state.theme.surface(),
+                self.state.theme.tokens.rounding_large,
+                0.0,
+            );
+        }
         Space::new().into()
     }
 }
