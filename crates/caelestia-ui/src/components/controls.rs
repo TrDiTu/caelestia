@@ -39,7 +39,6 @@ impl<M> canvas::Program<M, iced_core::Theme, Renderer> for SwitchCanvas {
         let w = bounds.width;
         let r = h * 0.5;
 
-        // Pill track
         let track_path = rounded_rect_path(Point::ORIGIN, Size::new(w, h), r);
         frame.fill(&track_path, self.track);
         if self.show_outline {
@@ -49,7 +48,6 @@ impl<M> canvas::Program<M, iced_core::Theme, Renderer> for SwitchCanvas {
             );
         }
 
-        // Knob
         let knob_r = (h - 6.0) * 0.5;
         let cx = if self.checked { w - r } else { r };
         let knob_path = Path::circle(Point::new(cx, r), knob_r);
@@ -146,7 +144,6 @@ impl<M> canvas::Program<M, iced_core::Theme, Renderer> for SliderCanvas {
         let frac = self.fraction.clamp(0.0, 1.0);
         let handle_x = (w - handle_w) * frac;
 
-        // Active segment
         let active_w = (handle_x - gap).max(0.0);
         if active_w > 2.0 {
             let p = rounded_rect_path(
@@ -157,7 +154,6 @@ impl<M> canvas::Program<M, iced_core::Theme, Renderer> for SliderCanvas {
             frame.fill(&p, self.fg);
         }
 
-        // Remaining segment
         let rem_x = handle_x + handle_w + gap;
         let rem_w = (w - rem_x).max(0.0);
         if rem_w > 2.0 {
@@ -167,14 +163,12 @@ impl<M> canvas::Program<M, iced_core::Theme, Renderer> for SliderCanvas {
                 track_h * 0.5,
             );
             frame.fill(&p, self.bg);
-            // End-stop dot
             frame.fill(
                 &Path::circle(Point::new(w - track_h * 0.5, h * 0.5), 2.0),
                 self.fg,
             );
         }
 
-        // Tall vertical bar handle
         let handle_path = rounded_rect_path(
             Point::new(handle_x, 0.0),
             Size::new(handle_w, h),

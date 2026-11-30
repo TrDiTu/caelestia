@@ -14,7 +14,6 @@ fn dashboard_lifecycle_via_shell_state_and_drawer_registry() {
     let cfg = ConfigRoot::default();
     let mut state = ShellState::new(cfg, Scheme::fallback_dark());
 
-    // 1. Registered in DrawerRegistry, initially closed
     assert!(!state.open_panels.contains(&PanelKind::Dashboard));
     assert!(!state.drawer_registry.wants_keyboard("default"));
     assert_eq!(
@@ -24,7 +23,6 @@ fn dashboard_lifecycle_via_shell_state_and_drawer_registry() {
     assert!(state.drawer_blur_rects(1920.0, 1080.0).is_empty());
     assert_eq!(state.dashboard_blob_uniforms(1920.0, 1080.0).rect_count, 0);
 
-    // 2. IPC "dashboard toggle" opens Dashboard -> CreateSurface + UpdateBlur + DrawerRegistry sync
     let (resp, msg) = state.handle_ipc_query(&IpcRequest::Call {
         target: "dashboard".into(),
         method: "toggle".into(),
@@ -51,7 +49,6 @@ fn dashboard_lifecycle_via_shell_state_and_drawer_registry() {
     assert_eq!(state.drawer_blur_rects(1920.0, 1080.0).len(), 1);
     assert_eq!(state.dashboard_blob_uniforms(1920.0, 1080.0).rect_count, 1);
 
-    // 3. Fullscreen suppresses Dashboard in DrawerRegistry
     state.drawer_registry.set_fullscreen("default", true);
     assert_eq!(
         state
@@ -61,7 +58,6 @@ fn dashboard_lifecycle_via_shell_state_and_drawer_registry() {
         Some(false)
     );
 
-    // 4. Closing Dashboard emits UpdateBlur(false) + CloseSurface and clears BlobGroupUniforms
     let close_cmds = state.update(ShellMsg::ClosePanel(PanelKind::Dashboard));
     assert!(close_cmds.iter().any(
         |c| matches!(c, BridgeCommand::CloseSurface(id) if *id == PanelKind::Dashboard.surface_id())

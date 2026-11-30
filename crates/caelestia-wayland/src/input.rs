@@ -9,7 +9,6 @@ use iced_core::{Event, Point, SmolStr};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym, Modifiers as SctkModifiers};
 use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind};
 
-// Linux input event button codes (`linux/input-event-codes.h`).
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;

@@ -46,7 +46,6 @@ fn sd_rounded_box_4(p: vec2<f32>, b: vec2<f32>, r4: vec4<f32>) -> f32 {
 fn fs_main(@builtin(position) frag_coord: vec4<f32>) -> @location(0) vec4<f32> {
     var d: f32 = 1e6;
 
-    // Inverted screen border cutout (`BlobInvertedRect`) when enabled (`inverted_params.y > 0.5`).
     if u.inverted_params.y > 0.5 {
         let bl = u.inverted_borders.x;
         let br = u.inverted_borders.y;

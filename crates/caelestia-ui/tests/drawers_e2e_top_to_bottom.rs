@@ -78,12 +78,7 @@ fn ctx() -> RegistryScreenContext {
     }
 }
 
-#[test]
-fn top_to_bottom_flattened_drawers_lifecycle() {
-    let cfg = ConfigRoot::default();
-    let mut c = ctx();
-
-    // Boot and single-descriptor registration (Bar, Dock, Dashboard, plus 6 drawers)
+fn build_test_registry(cfg: &ConfigRoot) -> DrawerRegistry {
     let mut reg = DrawerRegistry::new();
     reg.register(desc(
         DrawerId::Bar,
@@ -119,7 +114,7 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
         false,
         0.0,
     ));
-    reg.register(dashboard_descriptor(&cfg));
+    reg.register(dashboard_descriptor(cfg));
     reg.register(desc(
         DrawerId::Launcher,
         DrawerEdge::Bottom,
@@ -222,15 +217,16 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
         false,
         0.0,
     ));
-
     reg.ensure_screen("DP-1");
     reg.ensure_screen("HDMI-A-1");
     reg.set_open("DP-1", DrawerId::Bar, true);
     reg.set_open("DP-1", DrawerId::Dock, true);
     assert_eq!(reg.descriptors().len(), 9);
+    reg
+}
 
-    // Descriptor-driven exclusions (`exclusions.rs`)
-    let ex0 = reg.solve_exclusions("DP-1", &c);
+fn assert_exclusions_and_sidebar_pin(reg: &mut DrawerRegistry, c: &RegistryScreenContext) {
+    let ex0 = reg.solve_exclusions("DP-1", c);
     assert_eq!(ex0.top_exclusion, 40);
     assert_eq!(ex0.bottom_exclusion, 56);
     assert_eq!(ex0.left_exclusion, 8);
@@ -238,7 +234,6 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
     assert_eq!(ex0.usable_area.width, 1920 - 16);
     assert_eq!(ex0.usable_area.height, 1080 - 40 - 56);
 
-    // Pin + open Sidebar (360px right): usable_area shrinks cleanly
     if let Some(st) = reg.state_mut("DP-1", DrawerId::Sidebar) {
         st.pinned = true;
         st.region = PanelRegion {
@@ -253,18 +248,18 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
         };
     }
     reg.set_open("DP-1", DrawerId::Sidebar, true);
-    let ex1 = reg.solve_exclusions("DP-1", &c);
+    let ex1 = reg.solve_exclusions("DP-1", c);
     assert_eq!(ex1.right_exclusion, 360);
     assert_eq!(ex1.usable_area.width, 1920 - 8 - 360);
 
-    // Close Sidebar before checking idle input regions
     if let Some(st) = reg.state_mut("DP-1", DrawerId::Sidebar) {
         st.open = false;
         st.region.offset_scale = 1.0;
         st.region.visible = false;
     }
+}
 
-    // Closed regions and hover/drag triggers (`regions.rs`, `interactions.rs`)
+fn assert_closed_regions_and_triggers(reg: &mut DrawerRegistry, c: &RegistryScreenContext) {
     if let Some(st) = reg.state_mut("DP-1", DrawerId::Dashboard) {
         st.region = PanelRegion {
             x: 400.0,
@@ -296,31 +291,31 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
         reg.keyboard_interactivity("DP-1"),
         KeyboardInteractivity::None
     );
-    let mask_idle = reg.solve_input_mask("DP-1", &c);
+    let mask_idle = reg.solve_input_mask("DP-1", c);
     assert!(matches!(mask_idle, InputMaskMode::Regions(ref r) if r.len() >= 6));
     assert_eq!(
-        reg.evaluate_hover("DP-1", &c, (650.0, 2.0)),
+        reg.evaluate_hover("DP-1", c, (650.0, 2.0)),
         Some(DrawerId::Dashboard)
     );
     assert_eq!(
-        reg.evaluate_drag("DP-1", &c, (650.0, 10.0), (650.0, 50.0)),
+        reg.evaluate_drag("DP-1", c, (650.0, 10.0), (650.0, 50.0)),
         Some((DrawerId::Dashboard, true))
     );
     assert_eq!(
-        reg.evaluate_drag("DP-1", &c, (650.0, 1070.0), (650.0, 1020.0)),
+        reg.evaluate_drag("DP-1", c, (650.0, 1070.0), (650.0, 1020.0)),
         Some((DrawerId::Launcher, true))
     );
+}
 
-    // Global ownership and single-transient exclusivity (`visibility.rs`)
+fn assert_global_ownership_and_exclusivity(reg: &mut DrawerRegistry, c: &RegistryScreenContext) {
     reg.set_open("DP-1", DrawerId::Launcher, true);
     if let Some(st) = reg.state_mut("DP-1", DrawerId::Launcher) {
         st.region.offset_scale = 0.0;
         st.region.visible = true;
     }
     assert!(reg.foreign_global_open("HDMI-A-1", DrawerId::Launcher));
-    assert_eq!(reg.solve_input_mask("DP-1", &c), InputMaskMode::FullScreen);
+    assert_eq!(reg.solve_input_mask("DP-1", c), InputMaskMode::FullScreen);
 
-    // Opening Dashboard auto-closes Launcher (`57dfdd03`)
     reg.set_open("DP-1", DrawerId::Dashboard, true);
     if let Some(st) = reg.state_mut("DP-1", DrawerId::Dashboard) {
         st.region.offset_scale = 0.0;
@@ -336,13 +331,16 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
     );
     assert!(!reg.foreign_global_open("HDMI-A-1", DrawerId::Launcher));
 
-    // Re-open Launcher on HDMI-A-1, then unload HDMI-A-1 to verify global cleanup
     reg.set_open("HDMI-A-1", DrawerId::Launcher, true);
     assert!(reg.foreign_global_open("DP-1", DrawerId::Launcher));
     reg.unload_screen("HDMI-A-1");
     assert!(!reg.foreign_global_open("DP-1", DrawerId::Launcher));
+}
 
-    // Cross-panel room, keyboard focus, and popout overlap (`layout.rs`)
+fn assert_cross_panel_layout_and_blob_uniforms(
+    reg: &mut DrawerRegistry,
+    c: &RegistryScreenContext,
+) {
     if let Some(st) = reg.state_mut("DP-1", DrawerId::Osd) {
         st.open = true;
         st.region = PanelRegion {
@@ -398,23 +396,20 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
         };
     }
 
-    // `Utilities` lowest edge = 210 + 140 = 350; remaining height = 1080 - 40 - 8 - 350 = 682
-    assert!((reg.notif_room("DP-1", &c) - 682.0).abs() < 0.01);
+    assert!((reg.notif_room("DP-1", c) - 682.0).abs() < 0.01);
     assert!((reg.side_column_width("DP-1") - 380.0).abs() < 0.01);
     assert!(reg.popout_covers_notifications("DP-1"));
     assert_eq!(
         reg.keyboard_interactivity("DP-1"),
         KeyboardInteractivity::OnDemand
     );
-    assert_eq!(reg.target_layer("DP-1", &c), Layer::Top);
+    assert_eq!(reg.target_layer("DP-1", c), Layer::Top);
 
-    // BlobGroup uniforms and blur rects (`blob.rs`, `regions.rs`)
-    let blurs = reg.solve_blur_rects("DP-1", &c);
-    // Open blob drawers: Dashboard, Osd, Notifications, Utilities, Popouts (5)
+    let blurs = reg.solve_blur_rects("DP-1", c);
     assert_eq!(blurs.len(), 5);
     let uniforms = reg.to_blob_uniforms(
         "DP-1",
-        &c,
+        c,
         Color::from_rgb(0.1, 0.1, 0.12),
         32.0,
         BlobInvertedRectSpec {
@@ -427,11 +422,10 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
             ..Default::default()
         },
     );
-    // Bar & Dock have participates_in_blob_group = false, so only the 5 open panels pack
     assert_eq!(uniforms.rect_count, 5);
+}
 
-    // Fullscreen suppression and pinned Sidebar suspend/restore
-    // Close non-suppressed Utilities/Osd/Notifications so only Dashboard + Popouts + pinned Sidebar exist
+fn assert_fullscreen_suspend_and_restore(reg: &mut DrawerRegistry, c: &mut RegistryScreenContext) {
     for id in [DrawerId::Utilities, DrawerId::Osd, DrawerId::Notifications] {
         if let Some(st) = reg.state_mut("DP-1", id) {
             st.open = false;
@@ -469,14 +463,13 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
             .map(|s| (s.open, s.suspended)),
         Some((false, true))
     );
-    // Pinned suspended Sidebar still reserves 360px exclusion!
-    assert_eq!(reg.solve_exclusions("DP-1", &c).right_exclusion, 360);
-    assert_eq!(reg.solve_input_mask("DP-1", &c), InputMaskMode::Empty);
-    assert!(reg.solve_blur_rects("DP-1", &c).is_empty());
+    assert_eq!(reg.solve_exclusions("DP-1", c).right_exclusion, 360);
+    assert_eq!(reg.solve_input_mask("DP-1", c), InputMaskMode::Empty);
+    assert!(reg.solve_blur_rects("DP-1", c).is_empty());
     assert_eq!(
         reg.to_blob_uniforms(
             "DP-1",
-            &c,
+            c,
             Color::BLACK,
             32.0,
             BlobInvertedRectSpec::default()
@@ -485,7 +478,6 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
         0
     );
 
-    // Un-fullscreen restores pinned Sidebar & enables sidebar_passthrough
     c.has_fullscreen = false;
     c.actual_fullscreen = false;
     reg.set_fullscreen("DP-1", false);
@@ -494,4 +486,17 @@ fn top_to_bottom_flattened_drawers_lifecycle() {
         Some(true)
     );
     assert!(reg.sidebar_passthrough("DP-1", 0));
+}
+
+#[test]
+fn top_to_bottom_flattened_drawers_lifecycle() {
+    let cfg = ConfigRoot::default();
+    let mut c = ctx();
+    let mut reg = build_test_registry(&cfg);
+
+    assert_exclusions_and_sidebar_pin(&mut reg, &c);
+    assert_closed_regions_and_triggers(&mut reg, &c);
+    assert_global_ownership_and_exclusivity(&mut reg, &c);
+    assert_cross_panel_layout_and_blob_uniforms(&mut reg, &c);
+    assert_fullscreen_suspend_and_restore(&mut reg, &mut c);
 }

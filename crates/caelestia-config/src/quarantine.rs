@@ -48,7 +48,6 @@ pub fn parse_and_quarantine(raw_toml: &str) -> Result<(ConfigRoot, QuarantineRep
         }
     }
 
-    // Attempt full deserialization; if a typed section fails, quarantine only the bad section.
     let sanitized = Value::Table(table.clone());
     match ConfigRoot::deserialize(sanitized) {
         Ok(cfg) => Ok((cfg, report)),

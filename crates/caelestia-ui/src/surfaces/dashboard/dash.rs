@@ -100,19 +100,12 @@ fn resource_ring<'a, M: 'a>(
     .into()
 }
 
-/// Renders Dashboard Tab 1 (`Dash.qml` 2-row x 6-column Bento layout).
-#[must_use]
-pub fn dash_view<'a, M: Clone + 'a>(
+fn weather_card<'a, M: Clone + 'a>(
     theme: &'a UiTheme,
     state: &'a DashState,
 ) -> Element<'a, M, iced_core::Theme, Renderer> {
     let t = &theme.tokens;
-    let gap = t.spacing_medium;
-    let pad = t.padding_large;
-    let card_bg = theme.surface_container();
-
-    // 1. SmallWeather (row 0, col 0..2)
-    let weather_inner = container(
+    let inner = container(
         row![
             material_icon(
                 theme,
@@ -137,27 +130,33 @@ pub fn dash_view<'a, M: Clone + 'a>(
             .spacing(t.spacing_extra_small)
             .align_x(Alignment::Center),
         ]
-        .spacing(gap)
+        .spacing(t.spacing_medium)
         .align_y(Alignment::Center),
     )
-    .padding(pad)
+    .padding(t.padding_large)
     .width(Length::Fill)
     .height(Length::Fill)
     .align_x(iced_core::alignment::Horizontal::Center)
     .align_y(iced_core::alignment::Vertical::Center);
 
-    let weather_card = container(styled_rect(
+    container(styled_rect(
         theme,
-        weather_inner,
-        card_bg,
+        inner,
+        theme.surface_container(),
         t.rounding_extra_large * 1.5,
         0.0,
     ))
     .width(Length::Fixed(t.dashboard_weather_width))
-    .height(Length::Fixed(t.osd_slider_height - t.spacing_small));
+    .height(Length::Fixed(t.osd_slider_height - t.spacing_small))
+    .into()
+}
 
-    // 2. User (row 0, col 2..5)
-    let user_inner = container(
+fn user_card<'a, M: Clone + 'a>(
+    theme: &'a UiTheme,
+    state: &'a DashState,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let t = &theme.tokens;
+    let inner = container(
         row![
             cover_art(theme, t.dashboard_resource_size, "person"),
             column![
@@ -176,26 +175,32 @@ pub fn dash_view<'a, M: Clone + 'a>(
             ]
             .spacing(t.spacing_extra_small),
         ]
-        .spacing(gap)
+        .spacing(t.spacing_medium)
         .align_y(Alignment::Center),
     )
-    .padding(pad)
+    .padding(t.padding_large)
     .width(Length::Fill)
     .height(Length::Fill)
     .align_y(iced_core::alignment::Vertical::Center);
 
-    let user_card = container(styled_rect(
+    container(styled_rect(
         theme,
-        user_inner,
-        card_bg,
+        inner,
+        theme.surface_container(),
         t.rounding_extra_large,
         0.0,
     ))
     .width(Length::Fill)
-    .height(Length::Fixed(t.osd_slider_height - t.spacing_small));
+    .height(Length::Fixed(t.osd_slider_height - t.spacing_small))
+    .into()
+}
 
-    // 3. DateTime (row 1, col 0)
-    let datetime_inner = container(
+fn datetime_card<'a, M: Clone + 'a>(
+    theme: &'a UiTheme,
+    state: &'a DashState,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let t = &theme.tokens;
+    let inner = container(
         column![
             styled_text(theme, &state.hour, t.font_large * 1.5, theme.on_surface()),
             styled_text(theme, "•••", t.font_small, theme.primary()),
@@ -204,24 +209,30 @@ pub fn dash_view<'a, M: Clone + 'a>(
         .spacing(t.spacing_extra_small)
         .align_x(Alignment::Center),
     )
-    .padding(pad)
+    .padding(t.padding_large)
     .width(Length::Fill)
     .height(Length::Fill)
     .align_x(iced_core::alignment::Horizontal::Center)
     .align_y(iced_core::alignment::Vertical::Center);
 
-    let datetime_card = container(styled_rect(
+    container(styled_rect(
         theme,
-        datetime_inner,
-        card_bg,
+        inner,
+        theme.surface_container(),
         t.rounding_large,
         0.0,
     ))
     .width(Length::Fixed(t.dashboard_datetime_width))
-    .height(Length::Fill);
+    .height(Length::Fill)
+    .into()
+}
 
-    // 4. Calendar (row 1, col 1..4)
-    let calendar_inner = container(calendar_month_with_events(
+fn calendar_card<'a, M: Clone + 'a>(
+    theme: &'a UiTheme,
+    state: &'a DashState,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let t = &theme.tokens;
+    let inner = container(calendar_month_with_events(
         theme,
         &state.month_label,
         state.days_in_month,
@@ -237,45 +248,57 @@ pub fn dash_view<'a, M: Clone + 'a>(
     .align_x(iced_core::alignment::Horizontal::Center)
     .align_y(iced_core::alignment::Vertical::Center);
 
-    let calendar_card = container(styled_rect(
+    container(styled_rect(
         theme,
-        calendar_inner,
-        card_bg,
+        inner,
+        theme.surface_container(),
         t.rounding_extra_large,
         0.0,
     ))
     .width(Length::Fill)
-    .height(Length::Fill);
+    .height(Length::Fill)
+    .into()
+}
 
-    // 5. Resources (row 1, col 4)
-    let resources_inner = container(
+fn resources_card<'a, M: Clone + 'a>(
+    theme: &'a UiTheme,
+    state: &'a DashState,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let t = &theme.tokens;
+    let inner = container(
         column![
             resource_ring(theme, state.cpu_fraction, "memory", theme.primary()),
             resource_ring(theme, state.mem_fraction, "memory_alt", theme.tertiary()),
             resource_ring(theme, state.disk_fraction, "hard_disk", theme.secondary()),
         ]
-        .spacing(gap)
+        .spacing(t.spacing_medium)
         .align_x(Alignment::Center),
     )
-    .padding(pad)
+    .padding(t.padding_large)
     .width(Length::Fill)
     .height(Length::Fill)
     .align_x(iced_core::alignment::Horizontal::Center)
     .align_y(iced_core::alignment::Vertical::Center);
 
-    let resources_card = container(styled_rect(
+    container(styled_rect(
         theme,
-        resources_inner,
-        card_bg,
+        inner,
+        theme.surface_container(),
         t.rounding_large,
         0.0,
     ))
     .width(Length::Fixed(
         t.dashboard_resource_size + t.padding_large * 2.0,
     ))
-    .height(Length::Fill);
+    .height(Length::Fill)
+    .into()
+}
 
-    // 6. Media (row 0..2, col 5) — 180 deg wavy top-half CircularProgress + CoverArt
+fn media_card<'a, M: Clone + 'a>(
+    theme: &'a UiTheme,
+    state: &'a DashState,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let t = &theme.tokens;
     let play_icon = if state.media_playing {
         "pause"
     } else {
@@ -283,7 +306,7 @@ pub fn dash_view<'a, M: Clone + 'a>(
     };
     let ring_size = t.dashboard_media_width - t.padding_large * 2.0;
     let cover_size = ring_size - t.padding_large * 2.0;
-    let media_inner = container(
+    let inner = container(
         column![
             stack![
                 circular_progress_styled(
@@ -326,35 +349,48 @@ pub fn dash_view<'a, M: Clone + 'a>(
             .spacing(t.spacing_small)
             .align_y(Alignment::Center),
         ]
-        .spacing(gap)
+        .spacing(t.spacing_medium)
         .align_x(Alignment::Center),
     )
-    .padding(pad)
+    .padding(t.padding_large)
     .width(Length::Fill)
     .height(Length::Fill)
     .align_x(iced_core::alignment::Horizontal::Center)
     .align_y(iced_core::alignment::Vertical::Center);
 
-    let media_card = container(styled_rect(
+    container(styled_rect(
         theme,
-        media_inner,
-        card_bg,
+        inner,
+        theme.surface_container(),
         t.rounding_extra_large * 2.0,
         0.0,
     ))
     .width(Length::Fixed(t.dashboard_media_width))
-    .height(Length::Fill);
+    .height(Length::Fill)
+    .into()
+}
 
-    let top_row = row![weather_card, user_card].spacing(gap);
-    let bottom_row = row![datetime_card, calendar_card, resources_card]
-        .spacing(gap)
-        .height(Length::Fill);
+/// Renders Dashboard Tab 1 (`Dash.qml` 2-row x 6-column Bento layout).
+#[must_use]
+pub fn dash_view<'a, M: Clone + 'a>(
+    theme: &'a UiTheme,
+    state: &'a DashState,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    let gap = theme.tokens.spacing_medium;
+    let top_row = row![weather_card(theme, state), user_card(theme, state)].spacing(gap);
+    let bottom_row = row![
+        datetime_card(theme, state),
+        calendar_card(theme, state),
+        resources_card(theme, state),
+    ]
+    .spacing(gap)
+    .height(Length::Fill);
     let left_block = column![top_row, bottom_row]
         .spacing(gap)
         .width(Length::Fill)
         .height(Length::Fill);
 
-    row![left_block, media_card]
+    row![left_block, media_card(theme, state)]
         .spacing(gap)
         .width(Length::Fill)
         .height(Length::Fill)

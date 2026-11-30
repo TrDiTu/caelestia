@@ -375,7 +375,6 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
         deform_scale: 0.0,
     });
 
-    // 57dfdd03: Only one transient surface takes the screen
     reg.set_open("DP-1", DrawerId::Dashboard, true);
     reg.set_open("DP-1", DrawerId::Session, true);
     assert_eq!(
@@ -387,7 +386,6 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
         Some(true)
     );
 
-    // b73ca090: Popout covers notifications check
     if let Some(st) = reg.state_mut("DP-1", DrawerId::Popouts) {
         st.region = PanelRegion {
             x: 1400.0,
@@ -414,8 +412,6 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
     }
     assert!(reg.popout_covers_notifications("DP-1"));
 
-    // 4cc1143c: Exclusions does not double-count border thickness on dock edges,
-    // and matrix check across all 4 edges + island mode.
     for bar_is_island in [false, true] {
         let mctx = make_ctx(bar_is_island);
         let fallback = if bar_is_island { 0 } else { 8 };

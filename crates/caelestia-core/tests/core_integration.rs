@@ -56,7 +56,6 @@ fn image_cache_and_analyser_roundtrip_and_reject_oversized_bounds() -> TestResul
     let analysis = ImageAnalyser::analyse_path(&src, 16)?;
     assert_eq!(analysis.dominant_rgb, [200, 100, 50]);
 
-    // Decompression-bomb guard: >16384px target dimension must be rejected.
     let bad_dst = ImageCache::cache_path_for(&cache_dir, &src, 20_000, 20_000, FillMode::Fit);
     assert!(ImageCache::ensure_cached(&src, &bad_dst, 20_000, 20_000, FillMode::Fit).is_err());
     Ok(())

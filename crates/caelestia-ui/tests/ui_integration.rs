@@ -263,7 +263,6 @@ fn wave3_specialized_components_construct_without_panic() {
         styled_text::<()>(&theme, "Mask", theme.body_size_px(), theme.on_surface()),
     );
 
-    // Oversized >16384px RGBA buffer must fall back safely without panic
     let _ai_oversized = animated_image::<()>(
         &theme,
         Some((20_000, 20_000, vec![])),

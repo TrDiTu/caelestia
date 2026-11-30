@@ -163,7 +163,6 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
     let mut fs_ctx = ctx.clone();
     fs_ctx.has_fullscreen = true;
     reg.set_fullscreen("DP-1", true);
-    // Pinned sidebar stays reserved during fullscreen suspension
     assert_eq!(reg.solve_exclusions("DP-1", &fs_ctx).right_exclusion, 360);
     assert_eq!(reg.solve_input_mask("DP-1", &fs_ctx), InputMaskMode::Empty);
     reg.set_fullscreen("DP-1", false);
