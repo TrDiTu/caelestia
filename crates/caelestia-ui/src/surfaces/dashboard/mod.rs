@@ -48,10 +48,21 @@ pub fn dashboard_panel_size(tokens: &Tokens) -> (f32, f32) {
         + tokens.dashboard_media_width
         + tokens.spacing_medium * 2.0
         + tokens.padding_large * 2.0;
-    let h = tokens.dashboard_media_width
-        + tokens.padding_large * 4.0
-        + tokens.spacing_medium * 3.0
-        + tokens.font_large * 2.5;
+    let top_row_h = (tokens.osd_slider_height - tokens.spacing_small).max(140.0);
+    let resources_h = tokens.dashboard_resource_size * 3.0
+        + tokens.spacing_medium * 2.0
+        + tokens.padding_large * 2.0
+        + tokens.padding_medium;
+    let tabs_h = tokens.font_large
+        + tokens.font_body_small
+        + tokens.spacing_extra_small
+        + tokens.padding_small * 2.0;
+    let h = top_row_h
+        + tokens.spacing_medium
+        + resources_h
+        + tokens.spacing_medium
+        + tabs_h
+        + tokens.padding_large * 2.0;
     (w.round(), h.round())
 }
 
