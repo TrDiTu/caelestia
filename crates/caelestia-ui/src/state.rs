@@ -672,25 +672,52 @@ impl ShellState {
         ctx
     }
 
-    /// Computes `BlobGroupUniforms` for all registered drawers on the primary screen.
-    #[must_use]
-    pub fn dashboard_blob_uniforms(&self, screen_w: f32, screen_h: f32) -> BlobGroupUniforms {
-        let ctx = self.screen_ctx(screen_w, screen_h);
+    fn blob_uniforms_with_ctx(
+        &self,
+        screen_name: &str,
+        ctx: &RegistryScreenContext,
+    ) -> BlobGroupUniforms {
+        let mut surface = self.theme.surface();
+        if self.config.appearance.transparency.enabled {
+            let base = self.config.appearance.transparency.base;
+            if base.is_finite() {
+                surface.a = (base as f32).clamp(0.0, 1.0);
+            }
+        }
+        let border_enabled = !ctx.has_fullscreen && !ctx.bar_is_island;
         self.drawer_registry.to_blob_uniforms(
-            "default",
-            &ctx,
-            self.theme.surface(),
+            screen_name,
+            ctx,
+            surface,
             self.config.border.smoothing as f32,
             BlobInvertedRectSpec {
-                enabled: !ctx.bar_is_island,
+                enabled: border_enabled,
                 border_left: ctx.left_margin,
                 border_right: ctx.right_margin,
                 border_top: ctx.top_margin,
                 border_bottom: ctx.bottom_margin,
-                border_rounding: self.config.border.rounding as f32,
+                border_rounding: if border_enabled {
+                    self.config.border.rounding as f32
+                } else {
+                    0.0
+                },
                 ..Default::default()
             },
         )
+    }
+
+    /// Computes [`BlobGroupUniforms`] for `screen_name` using tracked output dimensions.
+    #[must_use]
+    pub fn drawers_blob_uniforms(&self, screen_name: &str) -> BlobGroupUniforms {
+        let ctx = self.screen_ctx_for(screen_name);
+        self.blob_uniforms_with_ctx(screen_name, &ctx)
+    }
+
+    /// Computes `BlobGroupUniforms` for all registered drawers on the primary screen.
+    #[must_use]
+    pub fn dashboard_blob_uniforms(&self, screen_w: f32, screen_h: f32) -> BlobGroupUniforms {
+        let ctx = self.screen_ctx(screen_w, screen_h);
+        self.blob_uniforms_with_ctx("default", &ctx)
     }
 
     /// Computes compositor `BlurRect`s for all open registered drawers.

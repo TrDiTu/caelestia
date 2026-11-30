@@ -1,5 +1,6 @@
 //! Reusable Material 3 UI components grounded in [`crate::theme::UiTheme`].
 
+pub mod blob_group;
 pub mod buttons;
 pub mod containers;
 pub mod controls;
@@ -12,6 +13,7 @@ pub mod motion;
 pub mod primitives;
 pub mod widgets;
 
+pub use blob_group::blob_group_layer;
 pub use buttons::{
     ButtonVariant, button_base, icon_button, icon_text_button, setting_reset_button, split_button,
     split_button_row, text_button, toggle_button,
