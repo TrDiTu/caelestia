@@ -19,6 +19,15 @@ pub use runner::run_bridge;
 pub use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 pub use surface::{BlurRect, InputRect, LayerSurfaceSpec, OutputTarget, SurfaceId};
 
+/// Pointer event snapshot forwarded to [`ShellProgram::on_pointer_event`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PointerEventSnapshot {
+    Motion { pos: (f32, f32) },
+    Press { pos: (f32, f32), button: u32 },
+    Release { pos: (f32, f32), button: u32 },
+    Leave,
+}
+
 /// Commands returned by [`ShellProgram::update`] to mutate bridge surfaces or exit.
 #[derive(Debug, Clone)]
 pub enum BridgeCommand {
@@ -31,6 +40,14 @@ pub enum BridgeCommand {
     UpdateInputRegion {
         id: SurfaceId,
         regions: Option<Vec<InputRect>>,
+    },
+    UpdateLayer {
+        id: SurfaceId,
+        layer: Layer,
+    },
+    UpdateKeyboardInteractivity {
+        id: SurfaceId,
+        interactivity: KeyboardInteractivity,
     },
     UpdateGeometry {
         id: SurfaceId,
@@ -54,6 +71,26 @@ pub trait ShellProgram {
     fn update(&mut self, msg: Self::Message) -> Vec<BridgeCommand>;
     fn theme(&self, surface: SurfaceId) -> Self::Theme;
     fn view(&self, surface: SurfaceId) -> Element<'_, Self::Message, Self::Theme, Renderer>;
+
+    /// Called when a Wayland pointer event arrives on `surface`.
+    fn on_pointer_event(
+        &mut self,
+        _surface: SurfaceId,
+        _event: &PointerEventSnapshot,
+    ) -> Vec<BridgeCommand> {
+        Vec::new()
+    }
+
+    /// Called when compositor output geometry updates.
+    fn on_output_changed(
+        &mut self,
+        _output_name: &str,
+        _width: u32,
+        _height: u32,
+        _scale: i32,
+    ) -> Vec<BridgeCommand> {
+        Vec::new()
+    }
 
     /// Called after a surface frame is presented to Wayland.
     fn on_presented(&mut self, _surface: SurfaceId) -> Vec<BridgeCommand> {

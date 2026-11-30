@@ -26,7 +26,7 @@ use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, Poin
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{
-    LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
+    Anchor, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
 };
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 use wayland_client::globals::registry_queue_init;
@@ -40,7 +40,7 @@ use crate::surface::{
     LayerSurfaceSpec, OutputTarget, SurfaceId, apply_blur_regions, apply_input_regions,
 };
 use crate::wsi::{WaylandSurfaceHandle, ensure_mangohud_disabled};
-use crate::{BridgeCommand, BridgeError, ShellProgram};
+use crate::{BridgeCommand, BridgeError, PointerEventSnapshot, ShellProgram};
 
 struct SurfaceEntry {
     // Drop `wgpu_surface` and `renderer` BEFORE `layer_surface` (`wl_surface`)
@@ -184,6 +184,26 @@ impl<P: ShellProgram + 'static> BridgeState<P> {
                             entry.layer_surface.wl_surface(),
                             entry.spec.input_regions.as_deref(),
                         );
+                        entry.layer_surface.commit();
+                    }
+                }
+                BridgeCommand::UpdateLayer { id, layer } => {
+                    if let Some(entry) = self.surfaces.get_mut(&id)
+                        && entry.spec.layer != layer
+                    {
+                        entry.spec.layer = layer;
+                        entry.layer_surface.set_layer(layer);
+                        entry.layer_surface.commit();
+                    }
+                }
+                BridgeCommand::UpdateKeyboardInteractivity { id, interactivity } => {
+                    if let Some(entry) = self.surfaces.get_mut(&id)
+                        && entry.spec.keyboard_interactivity != interactivity
+                    {
+                        entry.spec.keyboard_interactivity = interactivity;
+                        entry
+                            .layer_surface
+                            .set_keyboard_interactivity(interactivity);
                         entry.layer_surface.commit();
                     }
                 }
@@ -489,8 +509,21 @@ impl<P: ShellProgram + 'static> OutputHandler for BridgeState<P> {
     fn output_state(&mut self) -> &mut OutputState {
         &mut self.output_state
     }
-    fn new_output(&mut self, _c: &Connection, _qh: &QueueHandle<Self>, _o: wl_output::WlOutput) {}
-    fn update_output(&mut self, _c: &Connection, _qh: &QueueHandle<Self>, _o: wl_output::WlOutput) {
+    fn new_output(
+        &mut self,
+        _c: &Connection,
+        _qh: &QueueHandle<Self>,
+        output: wl_output::WlOutput,
+    ) {
+        self.notify_output(&output);
+    }
+    fn update_output(
+        &mut self,
+        _c: &Connection,
+        _qh: &QueueHandle<Self>,
+        output: wl_output::WlOutput,
+    ) {
+        self.notify_output(&output);
     }
     fn output_destroyed(
         &mut self,
@@ -498,6 +531,25 @@ impl<P: ShellProgram + 'static> OutputHandler for BridgeState<P> {
         _qh: &QueueHandle<Self>,
         _o: wl_output::WlOutput,
     ) {
+    }
+}
+
+impl<P: ShellProgram + 'static> BridgeState<P> {
+    fn notify_output(&mut self, output: &wl_output::WlOutput) {
+        let Some(info) = self.output_state.info(output) else {
+            return;
+        };
+        let Some((w, h)) = info.logical_size else {
+            return;
+        };
+        let name = info.name.unwrap_or_else(|| "default".to_string());
+        let cmds = self.program.on_output_changed(
+            &name,
+            w.max(1) as u32,
+            h.max(1) as u32,
+            info.scale_factor.max(1),
+        );
+        self.apply_commands(cmds);
     }
 }
 
@@ -526,10 +578,29 @@ impl<P: ShellProgram + 'static> LayerShellHandler for BridgeState<P> {
         let Some(id) = self.surface_id_for_wl(layer.wl_surface()) else {
             return;
         };
+        let mut fullscreen_anchor_size = None;
         if let Some(entry) = self.surfaces.get_mut(&id) {
             entry.logical_size =
                 Size::new(configure.new_size.0.max(1), configure.new_size.1.max(1));
             entry.configured = true;
+            if entry
+                .spec
+                .anchor
+                .contains(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT)
+                && configure.new_size.0 > 0
+                && configure.new_size.1 > 0
+            {
+                let output_name = match &entry.spec.output {
+                    OutputTarget::Auto => "default".to_string(),
+                    OutputTarget::Named(n) => n.clone(),
+                };
+                fullscreen_anchor_size = Some((
+                    output_name,
+                    configure.new_size.0,
+                    configure.new_size.1,
+                    entry.scale_factor as i32,
+                ));
+            }
             apply_blur_regions(
                 &self.compositor_state,
                 &self.bg_effect,
@@ -539,6 +610,10 @@ impl<P: ShellProgram + 'static> LayerShellHandler for BridgeState<P> {
                 entry.spec.visible,
                 qh,
             );
+        }
+        if let Some((name, w, h, scale)) = fullscreen_anchor_size {
+            let cmds = self.program.on_output_changed(&name, w, h, scale);
+            self.apply_commands(cmds);
         }
         let _ = self.ensure_compositor_and_surface(id);
     }
@@ -596,6 +671,7 @@ impl<P: ShellProgram + 'static> PointerHandler for BridgeState<P> {
         _pointer: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
+        let mut cmds = Vec::new();
         for ev in events {
             let Some(id) = self.surface_id_for_wl(&ev.surface) else {
                 continue;
@@ -604,23 +680,38 @@ impl<P: ShellProgram + 'static> PointerHandler for BridgeState<P> {
                 self.pointer_surface_id = Some(id);
             }
             let target_id = self.pointer_surface_id.unwrap_or(id);
+            let pos = (ev.position.0 as f32, ev.position.1 as f32);
+            let snap = match ev.kind {
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                    Some(PointerEventSnapshot::Motion { pos })
+                }
+                PointerEventKind::Press { button, .. } => {
+                    Some(PointerEventSnapshot::Press { pos, button })
+                }
+                PointerEventKind::Release { button, .. } => {
+                    Some(PointerEventSnapshot::Release { pos, button })
+                }
+                PointerEventKind::Leave { .. } => Some(PointerEventSnapshot::Leave),
+                PointerEventKind::Axis { .. } => None,
+            };
             if let Some(entry) = self.surfaces.get_mut(&target_id) {
                 match ev.kind {
                     PointerEventKind::Leave { .. } => entry.cursor = mouse::Cursor::Unavailable,
                     _ => {
-                        entry.cursor = mouse::Cursor::Available(Point::new(
-                            ev.position.0 as f32,
-                            ev.position.1 as f32,
-                        ));
+                        entry.cursor = mouse::Cursor::Available(Point::new(pos.0, pos.1));
                     }
                 }
                 translate_pointer_event(ev, &mut entry.events);
                 entry.dirty = true;
             }
+            if let Some(s) = snap {
+                cmds.extend(self.program.on_pointer_event(target_id, &s));
+            }
             if matches!(ev.kind, PointerEventKind::Leave { .. }) {
                 self.pointer_surface_id = None;
             }
         }
+        self.apply_commands(cmds);
     }
 }
 

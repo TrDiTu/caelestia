@@ -1,13 +1,16 @@
 //! `ShellApp` implementing [`caelestia_wayland::ShellProgram`] over [`ShellState`].
 
 use caelestia_wayland::{
-    BridgeCommand, BridgeHandle, Element, LayerSurfaceSpec, Renderer, ShellProgram, SurfaceId,
+    BridgeCommand, BridgeHandle, Element, LayerSurfaceSpec, PointerEventSnapshot, Renderer,
+    ShellProgram, SurfaceId,
 };
-use iced_widget::Space;
+use iced_core::Length;
+use iced_widget::{Space, column, container, row};
 
 use crate::components::styled_rect;
+use crate::drawers::DrawerId;
 use crate::state::{PanelKind, ShellMsg, ShellState};
-use crate::surfaces::dashboard::dashboard_view;
+use crate::surfaces::dashboard::dashboard_view_with_config;
 
 pub struct ShellApp {
     pub state: ShellState,
@@ -49,10 +52,99 @@ impl ShellProgram for ShellApp {
         self.state.theme.to_iced_theme()
     }
 
+    fn on_pointer_event(
+        &mut self,
+        surface: SurfaceId,
+        event: &PointerEventSnapshot,
+    ) -> Vec<BridgeCommand> {
+        if surface != PanelKind::Drawers.surface_id() {
+            return Vec::new();
+        }
+        let screen = "default".to_string();
+        let msg = match *event {
+            PointerEventSnapshot::Motion { pos } => ShellMsg::PointerMotion { screen, pos },
+            PointerEventSnapshot::Press { pos, button } => ShellMsg::PointerPress {
+                screen,
+                pos,
+                button,
+            },
+            PointerEventSnapshot::Release { pos, button } => ShellMsg::PointerRelease {
+                screen,
+                pos,
+                button,
+            },
+            PointerEventSnapshot::Leave => ShellMsg::PointerLeave { screen },
+        };
+        self.state.update(msg)
+    }
+
+    fn on_output_changed(
+        &mut self,
+        output_name: &str,
+        width: u32,
+        height: u32,
+        scale: i32,
+    ) -> Vec<BridgeCommand> {
+        let mut cmds = self.state.update(ShellMsg::OutputConfigured {
+            screen: "default".to_string(),
+            width: width as f32,
+            height: height as f32,
+            scale,
+        });
+        if output_name != "default" {
+            cmds.extend(self.state.update(ShellMsg::OutputConfigured {
+                screen: output_name.to_string(),
+                width: width as f32,
+                height: height as f32,
+                scale,
+            }));
+        }
+        cmds
+    }
+
     fn view(&self, surface: SurfaceId) -> Element<'_, Self::Message, Self::Theme, Renderer> {
-        if surface == PanelKind::Dashboard.surface_id() {
-            let content = dashboard_view(
+        if surface == PanelKind::Drawers.surface_id() {
+            let Some(st) = self
+                .state
+                .drawer_registry
+                .state("default", DrawerId::Dashboard)
+            else {
+                return Space::new().into();
+            };
+            if !st.region.visible || !st.region.is_open() {
+                return Space::new().into();
+            }
+            let ctx = self.state.screen_ctx_for("default");
+            let content = dashboard_view_with_config(
                 &self.state.theme,
+                &self.state.config,
+                &self.state.dashboard,
+                ShellMsg::SelectDashboardTab,
+            );
+            let card = container(styled_rect(
+                &self.state.theme,
+                content,
+                self.state.theme.surface(),
+                st.region.radius,
+                0.0,
+            ))
+            .width(Length::Fixed(st.region.width))
+            .height(Length::Fixed(st.region.height));
+
+            let x = (ctx.left_margin + st.region.x).max(0.0);
+            let y = (ctx.top_margin + st.region.y).max(0.0);
+            return column![
+                Space::new().height(Length::Fixed(y)),
+                row![Space::new().width(Length::Fixed(x)), card],
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into();
+        }
+        if surface == PanelKind::Dashboard.surface_id() {
+            let content = dashboard_view_with_config(
+                &self.state.theme,
+                &self.state.config,
                 &self.state.dashboard,
                 ShellMsg::SelectDashboardTab,
             );

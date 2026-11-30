@@ -32,6 +32,7 @@ fn default_ctx() -> RegistryScreenContext {
         show_over_fullscreen: false,
         osd_active: false,
         context_popout_open: false,
+        ..Default::default()
     }
 }
 
@@ -53,6 +54,7 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
         reserve_when_open: true,
         exclusive_zone: 40,
         hover_thickness: 0.0,
+        hover_width: 100.0,
         show_on_hover: false,
         drag_threshold: 0.0,
         radius: 0.0,
@@ -73,6 +75,7 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
         reserve_when_open: false,
         exclusive_zone: 0,
         hover_thickness: 4.0,
+        hover_width: 100.0,
         show_on_hover: true,
         drag_threshold: 24.0,
         radius: 24.0,
@@ -93,6 +96,7 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
         reserve_when_open: false,
         exclusive_zone: 0,
         hover_thickness: 4.0,
+        hover_width: 100.0,
         show_on_hover: true,
         drag_threshold: 24.0,
         radius: 20.0,
@@ -113,6 +117,7 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
         reserve_when_open: true,
         exclusive_zone: 360,
         hover_thickness: 0.0,
+        hover_width: 100.0,
         show_on_hover: false,
         drag_threshold: 24.0,
         radius: 20.0,
@@ -172,7 +177,7 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
     );
 
     assert_eq!(
-        reg.evaluate_drag("DP-1", &ctx, (500.0, 10.0), (500.0, 50.0)),
+        reg.evaluate_drag("DP-1", &ctx, (500.0, 4.0), (500.0, 50.0)),
         Some((DrawerId::Dashboard, true))
     );
     let uniforms = reg.to_blob_uniforms(

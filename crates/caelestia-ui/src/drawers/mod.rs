@@ -121,6 +121,7 @@ pub struct DrawerDescriptor {
     pub reserve_when_open: bool,
     pub exclusive_zone: i32,
     pub hover_thickness: f32,
+    pub hover_width: f32,
     pub show_on_hover: bool,
     pub drag_threshold: f32,
     pub radius: f32,
@@ -161,6 +162,9 @@ pub struct RegistryScreenContext {
     pub bottom_margin: f32,
     pub border_thickness: f32,
     pub clamped_border_thickness: f32,
+    pub min_border_thickness: f32,
+    pub panel_rounding: f32,
+    pub side_column_gap: f32,
     pub bar_position: String,
     pub bar_clamped_thickness: f32,
     pub bar_island_margin: f32,
@@ -177,12 +181,53 @@ pub struct RegistryScreenContext {
     pub context_popout_open: bool,
 }
 
+impl Default for RegistryScreenContext {
+    fn default() -> Self {
+        Self {
+            win_width: 1920.0,
+            win_height: 1080.0,
+            left_margin: 10.0,
+            right_margin: 10.0,
+            top_margin: 40.0,
+            bottom_margin: 10.0,
+            border_thickness: 10.0,
+            clamped_border_thickness: 10.0,
+            min_border_thickness: 2.0,
+            panel_rounding: 16.0,
+            side_column_gap: 16.0,
+            bar_position: "top".to_string(),
+            bar_clamped_thickness: 40.0,
+            bar_island_margin: 0.0,
+            bar_is_island: false,
+            drag_mask_padding: 0.0,
+            overview_hover_top_left: true,
+            overview_hover_thickness: 10.0,
+            focus_grab_active: false,
+            open_dialogs: 0,
+            has_fullscreen: false,
+            actual_fullscreen: false,
+            show_over_fullscreen: false,
+            osd_active: false,
+            context_popout_open: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct DrawerInteractionState {
+    pressed: bool,
+    drag_start: Option<(f32, f32)>,
+    last_cursor: Option<(f32, f32)>,
+    shortcut_active: HashMap<DrawerId, bool>,
+}
+
 /// Automated multi-screen drawer registry.
 #[derive(Debug, Clone, Default)]
 pub struct DrawerRegistry {
     pub(self) descriptors: Vec<DrawerDescriptor>,
     pub(self) screens: HashMap<String, HashMap<DrawerId, DrawerRuntimeState>>,
     pub(self) global_owners: HashMap<DrawerId, String>,
+    pub(self) interactions: HashMap<String, DrawerInteractionState>,
 }
 
 impl DrawerRegistry {
@@ -218,6 +263,7 @@ impl DrawerRegistry {
     /// Removes a disconnected screen and clears any global ownership it held.
     pub fn unload_screen(&mut self, screen_name: &str) {
         self.screens.remove(screen_name);
+        self.interactions.remove(screen_name);
         self.global_owners.retain(|_, owner| owner != screen_name);
     }
 

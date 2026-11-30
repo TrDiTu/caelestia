@@ -1,10 +1,10 @@
 //! Deterministic Elm/MVU shell state machine and lazy surface lifecycle commands.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use caelestia_config::TranslationCatalog;
-use caelestia_config::schema::ConfigRoot;
+use caelestia_config::schema::{BorderConfig, ConfigRoot};
 use caelestia_config::theme::Scheme;
 use caelestia_core::appdb::AppDb;
 use caelestia_core::dbus::notifications::NotificationStore;
@@ -15,11 +15,13 @@ use caelestia_wayland::{
 };
 
 use crate::drawers::{
-    BlobInvertedRectSpec, DrawerId, DrawerRegistry, ExclusionsState, PanelRegion,
+    BlobInvertedRectSpec, DrawerId, DrawerRegistry, ExclusionsState, InputMaskMode,
     RegistryScreenContext,
 };
 use crate::shaders::BlobGroupUniforms;
-use crate::surfaces::dashboard::{DashboardState, DashboardTab, drawer_descriptor};
+use crate::surfaces::dashboard::{
+    DashboardState, DashboardTab, dashboard_panel_size, drawer_descriptor, enabled_tabs,
+};
 use crate::theme::UiTheme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -30,6 +32,7 @@ pub enum PanelKind {
     Dashboard,
     Osd,
     Notifications,
+    Drawers,
 }
 
 impl PanelKind {
@@ -42,6 +45,7 @@ impl PanelKind {
             Self::Dashboard => SurfaceId(4),
             Self::Osd => SurfaceId(5),
             Self::Notifications => SurfaceId(6),
+            Self::Drawers => SurfaceId(7),
         }
     }
 
@@ -54,6 +58,7 @@ impl PanelKind {
             "dashboard" | "nexus" => Some(Self::Dashboard),
             "osd" => Some(Self::Osd),
             "notifications" | "notifs" => Some(Self::Notifications),
+            "drawers" => Some(Self::Drawers),
             _ => None,
         }
     }
@@ -126,28 +131,23 @@ impl PanelKind {
                 blur_regions: Vec::new(),
                 input_regions: None,
             },
-            Self::Dashboard => LayerSurfaceSpec {
-                id: self.surface_id(),
-                output: OutputTarget::Auto,
-                layer: Layer::Overlay,
-                anchor: Anchor::TOP,
-                size: (
-                    (tokens.dashboard_weather_width
-                        + tokens.dashboard_user_width
-                        + tokens.dashboard_media_width
-                        + tokens.spacing_medium * 2.0
-                        + tokens.padding_large * 2.0)
-                        .round() as u32,
-                    500,
-                ),
-                exclusive_zone: 0,
-                margin: (bar_t as i32 + 4, 0, 0, 0),
-                keyboard_interactivity: KeyboardInteractivity::OnDemand,
-                namespace: "caelestia-dashboard".to_string(),
-                visible: true,
-                blur_regions: Vec::new(),
-                input_regions: None,
-            },
+            Self::Dashboard => {
+                let (w, h) = dashboard_panel_size(&tokens);
+                LayerSurfaceSpec {
+                    id: self.surface_id(),
+                    output: OutputTarget::Auto,
+                    layer: Layer::Overlay,
+                    anchor: Anchor::TOP,
+                    size: (w.round() as u32, h.round() as u32),
+                    exclusive_zone: 0,
+                    margin: (bar_t as i32 + config.border.clamped_thickness(), 0, 0, 0),
+                    keyboard_interactivity: KeyboardInteractivity::OnDemand,
+                    namespace: "caelestia-dashboard".to_string(),
+                    visible: true,
+                    blur_regions: Vec::new(),
+                    input_regions: None,
+                }
+            }
             Self::Osd => {
                 let anchor = match config.osd.position.as_str() {
                     "top" => Anchor::TOP,
@@ -184,8 +184,49 @@ impl PanelKind {
                 blur_regions: Vec::new(),
                 input_regions: None,
             },
+            Self::Drawers => LayerSurfaceSpec {
+                id: self.surface_id(),
+                output: OutputTarget::Auto,
+                layer: Layer::Top,
+                anchor: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+                size: (0, 0),
+                exclusive_zone: -1,
+                margin: (0, 0, 0, 0),
+                keyboard_interactivity: KeyboardInteractivity::None,
+                namespace: "caelestia-drawers".to_string(),
+                visible: true,
+                blur_regions: Vec::new(),
+                input_regions: Some(Vec::new()),
+            },
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ScreenMetrics {
+    pub width: f32,
+    pub height: f32,
+    pub scale: i32,
+    pub actual_fullscreen: bool,
+}
+
+impl Default for ScreenMetrics {
+    fn default() -> Self {
+        Self {
+            width: 1920.0,
+            height: 1080.0,
+            scale: 1,
+            actual_fullscreen: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct DrawersSurfaceCache {
+    input_mask: Option<InputMaskMode>,
+    blur_rects: Vec<BlurRect>,
+    layer: Option<Layer>,
+    keyboard: Option<KeyboardInteractivity>,
 }
 
 #[derive(Debug, Clone)]
@@ -194,8 +235,38 @@ pub enum ShellMsg {
     ClosePanel(PanelKind),
     TogglePanel(PanelKind),
     DockOverlapChanged(bool),
-    OsdTriggered { kind: String, value: f32 },
+    OsdTriggered {
+        kind: String,
+        value: f32,
+    },
     SelectDashboardTab(usize),
+    OutputConfigured {
+        screen: String,
+        width: f32,
+        height: f32,
+        scale: i32,
+    },
+    PointerMotion {
+        screen: String,
+        pos: (f32, f32),
+    },
+    PointerPress {
+        screen: String,
+        pos: (f32, f32),
+        button: u32,
+    },
+    PointerRelease {
+        screen: String,
+        pos: (f32, f32),
+        button: u32,
+    },
+    PointerLeave {
+        screen: String,
+    },
+    FullscreenChanged {
+        screen: String,
+        actual_fullscreen: bool,
+    },
     ConfigReloaded(Box<ConfigRoot>),
     SchemeReloaded(Box<Scheme>),
     IpcCommand(IpcRequest),
@@ -214,6 +285,8 @@ pub struct ShellState {
     pub notifications: NotificationStore,
     pub drawer_registry: DrawerRegistry,
     pub dashboard: DashboardState,
+    pub screens: HashMap<String, ScreenMetrics>,
+    drawers_cache: HashMap<String, DrawersSurfaceCache>,
 }
 
 impl ShellState {
@@ -222,6 +295,7 @@ impl ShellState {
         let theme = UiTheme::from_config(scheme, &config);
         let mut open_panels = HashSet::new();
         open_panels.insert(PanelKind::Bar);
+        open_panels.insert(PanelKind::Drawers);
         if config.dock_panel.enabled {
             open_panels.insert(PanelKind::Dock);
         }
@@ -229,7 +303,10 @@ impl ShellState {
         let mut drawer_registry = DrawerRegistry::new();
         drawer_registry.register(drawer_descriptor(&config));
         drawer_registry.ensure_screen("default");
-        Self {
+        let mut screens = HashMap::new();
+        screens.insert("default".to_string(), ScreenMetrics::default());
+
+        let mut state = Self {
             config,
             theme,
             translations: TranslationCatalog::default(),
@@ -241,7 +318,12 @@ impl ShellState {
             notifications: NotificationStore::new(max_notifs),
             drawer_registry,
             dashboard: DashboardState::default(),
-        }
+            screens,
+            drawers_cache: HashMap::new(),
+        };
+        state.sync_dashboard_registry("default", false);
+        let _ = state.sync_drawers_surface("default");
+        state
     }
 
     #[must_use]
@@ -255,9 +337,25 @@ impl ShellState {
 
     #[must_use]
     pub fn boot_specs(&self) -> Vec<LayerSurfaceSpec> {
+        let ctx = self.screen_ctx_for("default");
         self.open_panels
             .iter()
-            .map(|p| p.default_spec(&self.config))
+            .map(|p| {
+                let mut spec = p.default_spec(&self.config);
+                if *p == PanelKind::Drawers {
+                    spec.layer = self.drawer_registry.target_layer("default", &ctx);
+                    spec.keyboard_interactivity =
+                        self.drawer_registry.keyboard_interactivity("default");
+                    spec.blur_regions = self.drawer_registry.solve_blur_rects("default", &ctx);
+                    spec.input_regions =
+                        match self.drawer_registry.solve_input_mask("default", &ctx) {
+                            InputMaskMode::FullScreen => None,
+                            InputMaskMode::Empty => Some(Vec::new()),
+                            InputMaskMode::Regions(r) => Some(r),
+                        };
+                }
+                spec
+            })
             .collect()
     }
 
@@ -307,8 +405,83 @@ impl ShellState {
             ShellMsg::SelectDashboardTab(idx) => {
                 self.dashboard.active_tab = DashboardTab::from_index(idx);
                 vec![BridgeCommand::RequestRedraw(
-                    PanelKind::Dashboard.surface_id(),
+                    PanelKind::Drawers.surface_id(),
                 )]
+            }
+            ShellMsg::OutputConfigured {
+                screen,
+                width,
+                height,
+                scale,
+            } => {
+                let entry = self.screens.entry(screen.clone()).or_default();
+                let changed = (entry.width - width).abs() > 0.5
+                    || (entry.height - height).abs() > 0.5
+                    || entry.scale != scale;
+                entry.width = width.max(1.0);
+                entry.height = height.max(1.0);
+                entry.scale = scale.max(1);
+                if !changed {
+                    return Vec::new();
+                }
+                self.drawer_registry.ensure_screen(&screen);
+                let dash_open = self
+                    .drawer_registry
+                    .state(&screen, DrawerId::Dashboard)
+                    .is_some_and(|s| s.open);
+                self.sync_dashboard_registry(&screen, dash_open);
+                let mut cmds = self.sync_drawers_surface(&screen);
+                if dash_open {
+                    cmds.push(BridgeCommand::RequestRedraw(
+                        PanelKind::Drawers.surface_id(),
+                    ));
+                }
+                cmds
+            }
+            ShellMsg::PointerMotion { screen, pos } => {
+                let ctx = self.screen_ctx_for(&screen);
+                let changes = self.drawer_registry.on_pointer_motion(&screen, &ctx, pos);
+                self.apply_drawer_changes(&screen, changes, false)
+            }
+            ShellMsg::PointerPress { screen, pos, .. } => {
+                let ctx = self.screen_ctx_for(&screen);
+                let changes = self.drawer_registry.on_pointer_press(&screen, &ctx, pos);
+                self.apply_drawer_changes(&screen, changes, false)
+            }
+            ShellMsg::PointerRelease { screen, .. } => {
+                self.drawer_registry.on_pointer_release(&screen);
+                Vec::new()
+            }
+            ShellMsg::PointerLeave { screen } => {
+                let changes = self.drawer_registry.on_pointer_leave(&screen);
+                self.apply_drawer_changes(&screen, changes, false)
+            }
+            ShellMsg::FullscreenChanged {
+                screen,
+                actual_fullscreen,
+            } => {
+                let entry = self.screens.entry(screen.clone()).or_default();
+                if entry.actual_fullscreen == actual_fullscreen {
+                    return Vec::new();
+                }
+                entry.actual_fullscreen = actual_fullscreen;
+                self.drawer_registry
+                    .set_fullscreen(&screen, actual_fullscreen);
+                let dash_open = self
+                    .drawer_registry
+                    .state(&screen, DrawerId::Dashboard)
+                    .is_some_and(|s| s.open);
+                if dash_open {
+                    self.open_panels.insert(PanelKind::Dashboard);
+                } else {
+                    self.open_panels.remove(&PanelKind::Dashboard);
+                }
+                self.sync_dashboard_registry(&screen, dash_open);
+                let mut cmds = self.sync_drawers_surface(&screen);
+                cmds.push(BridgeCommand::RequestRedraw(
+                    PanelKind::Drawers.surface_id(),
+                ));
+                cmds
             }
             ShellMsg::ConfigReloaded(cfg) => {
                 self.theme = UiTheme::from_config(self.theme.scheme.clone(), &cfg);
@@ -319,11 +492,28 @@ impl ShellState {
                         TranslationCatalog::load_for_config(dir, &cfg.general.language);
                 }
                 self.drawer_registry.register(drawer_descriptor(&cfg));
+                let enabled = enabled_tabs(&cfg.dashboard);
+                if let Some((first_tab, _)) = enabled.first()
+                    && !enabled.iter().any(|(t, _)| *t == self.dashboard.active_tab)
+                {
+                    self.dashboard.active_tab = *first_tab;
+                }
+                if !cfg.dashboard.enabled {
+                    self.drawer_registry
+                        .set_open("default", DrawerId::Dashboard, false);
+                    self.open_panels.remove(&PanelKind::Dashboard);
+                }
                 self.config = *cfg;
-                self.open_panels
-                    .iter()
-                    .map(|p| BridgeCommand::RequestRedraw(p.surface_id()))
-                    .collect()
+                let dash_open = self
+                    .drawer_registry
+                    .state("default", DrawerId::Dashboard)
+                    .is_some_and(|s| s.open);
+                self.sync_dashboard_registry("default", dash_open);
+                let mut cmds = self.sync_drawers_surface("default");
+                for p in &self.open_panels {
+                    cmds.push(BridgeCommand::RequestRedraw(p.surface_id()));
+                }
+                cmds
             }
             ShellMsg::SchemeReloaded(scheme) => {
                 self.theme = UiTheme::from_config(*scheme, &self.config);
@@ -400,32 +590,86 @@ impl ShellState {
         }
     }
 
-    fn screen_ctx(&self, screen_w: f32, screen_h: f32) -> RegistryScreenContext {
+    /// Builds [`RegistryScreenContext`] strictly from `ConfigRoot`, [`UiTheme`], and tracked output metrics.
+    #[must_use]
+    pub fn screen_ctx_for(&self, screen_name: &str) -> RegistryScreenContext {
         let t = &self.theme.tokens;
+        let metrics = self.screens.get(screen_name).copied().unwrap_or_default();
+        let bar_is_island = self.config.appearance.islands || self.config.bar.islands;
+        let min_border = BorderConfig::min_thickness() as f32;
+        let clamped_border = if bar_is_island {
+            0.0
+        } else {
+            self.config.border.clamped_thickness() as f32
+        };
+        let border_thickness = if bar_is_island {
+            0.0
+        } else {
+            (self.config.border.thickness as f32).max(0.0)
+        };
+        let bar_clamped = (t.bar_inner_width * self.config.bar.scale as f32)
+            .round()
+            .max(t.bar_inner_width);
+        let bar_island_margin = if bar_is_island { t.spacing_small } else { 0.0 };
+        let edge_margin = |edge: &str| -> f32 {
+            if self.config.bar.enabled && self.config.bar.position == edge {
+                bar_clamped + bar_island_margin
+            } else {
+                clamped_border
+            }
+        };
+        let overview_hover_thickness = self
+            .config
+            .overview
+            .fields
+            .get("hover_thickness")
+            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
+            .map_or(clamped_border, |v| (v as f32).max(0.0));
+        let overview_hover_top_left = self
+            .config
+            .overview
+            .fields
+            .get("hover_top_left")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let actual_fullscreen = metrics.actual_fullscreen;
+        let has_fullscreen =
+            actual_fullscreen && !self.drawer_registry.transient_overlay_open(screen_name);
+
         RegistryScreenContext {
-            win_width: screen_w,
-            win_height: screen_h,
-            left_margin: self.config.border.thickness as f32,
-            right_margin: self.config.border.thickness as f32,
-            top_margin: t.bar_inner_width,
-            bottom_margin: self.config.border.thickness as f32,
-            border_thickness: self.config.border.thickness as f32,
-            clamped_border_thickness: self.config.border.thickness as f32,
+            win_width: metrics.width,
+            win_height: metrics.height,
+            left_margin: edge_margin("left"),
+            right_margin: edge_margin("right"),
+            top_margin: edge_margin("top"),
+            bottom_margin: edge_margin("bottom"),
+            border_thickness,
+            clamped_border_thickness: clamped_border,
+            min_border_thickness: min_border,
+            panel_rounding: t.rounding_large,
+            side_column_gap: t.spacing_large,
             bar_position: self.config.bar.position.clone(),
-            bar_clamped_thickness: t.bar_inner_width,
-            bar_island_margin: 0.0,
-            bar_is_island: false,
+            bar_clamped_thickness: bar_clamped,
+            bar_island_margin,
+            bar_is_island,
             drag_mask_padding: 0.0,
-            overview_hover_top_left: true,
-            overview_hover_thickness: t.padding_small,
+            overview_hover_top_left,
+            overview_hover_thickness,
             focus_grab_active: false,
             open_dialogs: 0,
-            has_fullscreen: false,
-            actual_fullscreen: false,
-            show_over_fullscreen: false,
-            osd_active: false,
+            has_fullscreen,
+            actual_fullscreen,
+            show_over_fullscreen: self.config.general.show_over_fullscreen,
+            osd_active: self.open_panels.contains(&PanelKind::Osd),
             context_popout_open: false,
         }
+    }
+
+    fn screen_ctx(&self, screen_w: f32, screen_h: f32) -> RegistryScreenContext {
+        let mut ctx = self.screen_ctx_for("default");
+        ctx.win_width = screen_w;
+        ctx.win_height = screen_h;
+        ctx
     }
 
     /// Computes `BlobGroupUniforms` for all registered drawers on the primary screen.
@@ -438,11 +682,11 @@ impl ShellState {
             self.theme.surface(),
             self.config.border.smoothing as f32,
             BlobInvertedRectSpec {
-                enabled: true,
-                border_left: ctx.border_thickness,
-                border_right: ctx.border_thickness,
+                enabled: !ctx.bar_is_island,
+                border_left: ctx.left_margin,
+                border_right: ctx.right_margin,
                 border_top: ctx.top_margin,
-                border_bottom: ctx.border_thickness,
+                border_bottom: ctx.bottom_margin,
                 border_rounding: self.config.border.rounding as f32,
                 ..Default::default()
             },
@@ -463,54 +707,133 @@ impl ShellState {
         self.drawer_registry.solve_exclusions("default", &ctx)
     }
 
-    fn sync_dashboard_registry(&mut self, open: bool) {
+    fn sync_dashboard_registry(&mut self, screen_name: &str, open: bool) {
         self.drawer_registry
-            .set_open("default", DrawerId::Dashboard, open);
-        let spec = PanelKind::Dashboard.default_spec(&self.config);
+            .set_open(screen_name, DrawerId::Dashboard, open);
+        let ctx = self.screen_ctx_for(screen_name);
+        let size = dashboard_panel_size(&self.theme.tokens);
+        let region = self.drawer_registry.solve_panel_region(
+            screen_name,
+            DrawerId::Dashboard,
+            &ctx,
+            open,
+            size,
+        );
         if let Some(st) = self
             .drawer_registry
-            .state_mut("default", DrawerId::Dashboard)
+            .state_mut(screen_name, DrawerId::Dashboard)
         {
-            st.region = PanelRegion {
-                x: 0.0,
-                y: 0.0,
-                width: spec.size.0 as f32,
-                height: spec.size.1 as f32,
-                non_anim_width: spec.size.0 as f32,
-                non_anim_height: spec.size.1 as f32,
-                offset_scale: if open { 0.0 } else { 1.0 },
-                visible: open,
-                radius: self.theme.tokens.rounding_extra_large,
-                deform_scale: 0.1,
-            };
+            st.region = region;
         }
     }
 
-    fn open_panel(&mut self, panel: PanelKind) -> Vec<BridgeCommand> {
-        if !self.open_panels.insert(panel) {
-            return vec![BridgeCommand::RequestRedraw(panel.surface_id())];
+    fn sync_drawers_surface(&mut self, screen_name: &str) -> Vec<BridgeCommand> {
+        let ctx = self.screen_ctx_for(screen_name);
+        let mask = self.drawer_registry.solve_input_mask(screen_name, &ctx);
+        let blurs = self.drawer_registry.solve_blur_rects(screen_name, &ctx);
+        let layer = self.drawer_registry.target_layer(screen_name, &ctx);
+        let keyboard = self.drawer_registry.keyboard_interactivity(screen_name);
+        let id = PanelKind::Drawers.surface_id();
+
+        let cache = self
+            .drawers_cache
+            .entry(screen_name.to_string())
+            .or_default();
+        let mut cmds = Vec::new();
+        if cache.input_mask.as_ref() != Some(&mask) {
+            let regions = match &mask {
+                InputMaskMode::FullScreen => None,
+                InputMaskMode::Empty => Some(Vec::new()),
+                InputMaskMode::Regions(r) => Some(r.clone()),
+            };
+            cmds.push(BridgeCommand::UpdateInputRegion { id, regions });
+            cache.input_mask = Some(mask);
         }
-        let mut cmds = vec![BridgeCommand::CreateSurface(
-            panel.default_spec(&self.config),
-        )];
-        if panel == PanelKind::Dashboard {
-            self.sync_dashboard_registry(true);
-            let blurs = self.drawer_blur_rects(1920.0, 1080.0);
+        if cache.blur_rects != blurs {
             cmds.push(BridgeCommand::UpdateBlur {
-                id: panel.surface_id(),
-                regions: blurs,
+                id,
+                regions: blurs.clone(),
                 visible: true,
             });
+            cache.blur_rects = blurs;
+        }
+        if cache.layer != Some(layer) {
+            cmds.push(BridgeCommand::UpdateLayer { id, layer });
+            cache.layer = Some(layer);
+        }
+        if cache.keyboard != Some(keyboard) {
+            cmds.push(BridgeCommand::UpdateKeyboardInteractivity {
+                id,
+                interactivity: keyboard,
+            });
+            cache.keyboard = Some(keyboard);
         }
         cmds
     }
 
+    fn apply_drawer_changes(
+        &mut self,
+        screen_name: &str,
+        changes: Vec<(DrawerId, bool)>,
+        from_shortcut: bool,
+    ) -> Vec<BridgeCommand> {
+        let mut any_changed = false;
+        for (id, open) in changes {
+            if id == DrawerId::Dashboard {
+                if open && !self.config.dashboard.enabled {
+                    continue;
+                }
+                let prev = self
+                    .drawer_registry
+                    .state(screen_name, DrawerId::Dashboard)
+                    .is_some_and(|s| s.open);
+                if open {
+                    self.open_panels.insert(PanelKind::Dashboard);
+                } else {
+                    self.open_panels.remove(&PanelKind::Dashboard);
+                }
+                self.sync_dashboard_registry(screen_name, open);
+                if from_shortcut {
+                    let ctx = self.screen_ctx_for(screen_name);
+                    self.drawer_registry.sync_shortcut_active(
+                        screen_name,
+                        DrawerId::Dashboard,
+                        &ctx,
+                        open,
+                    );
+                }
+                if prev != open {
+                    any_changed = true;
+                }
+            }
+        }
+        let mut cmds = self.sync_drawers_surface(screen_name);
+        if any_changed {
+            cmds.push(BridgeCommand::RequestRedraw(
+                PanelKind::Drawers.surface_id(),
+            ));
+        }
+        cmds
+    }
+
+    fn open_panel(&mut self, panel: PanelKind) -> Vec<BridgeCommand> {
+        if panel == PanelKind::Dashboard {
+            return self.apply_drawer_changes("default", vec![(DrawerId::Dashboard, true)], true);
+        }
+        if !self.open_panels.insert(panel) {
+            return vec![BridgeCommand::RequestRedraw(panel.surface_id())];
+        }
+        vec![BridgeCommand::CreateSurface(
+            panel.default_spec(&self.config),
+        )]
+    }
+
     fn close_panel(&mut self, panel: PanelKind) -> Vec<BridgeCommand> {
+        if panel == PanelKind::Dashboard {
+            return self.apply_drawer_changes("default", vec![(DrawerId::Dashboard, false)], true);
+        }
         if !self.open_panels.remove(&panel) {
             return Vec::new();
-        }
-        if panel == PanelKind::Dashboard {
-            self.sync_dashboard_registry(false);
         }
         let id = panel.surface_id();
         vec![

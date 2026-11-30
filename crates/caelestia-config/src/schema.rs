@@ -396,6 +396,128 @@ impl Default for BorderConfig {
     }
 }
 
+impl BorderConfig {
+    /// Minimum border thickness enforced by `BorderConfig.hpp` (`2px`).
+    #[must_use]
+    pub const fn min_thickness() -> i32 {
+        2
+    }
+
+    /// Returns `thickness` clamped to at least [`Self::min_thickness`].
+    #[must_use]
+    pub fn clamped_thickness(&self) -> i32 {
+        self.thickness.max(Self::min_thickness())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DashboardPerformanceConfig {
+    pub show_battery: bool,
+    pub show_gpu: bool,
+    pub show_cpu: bool,
+    pub show_memory: bool,
+    pub show_storage: bool,
+    pub show_network: bool,
+}
+
+impl Default for DashboardPerformanceConfig {
+    fn default() -> Self {
+        Self {
+            show_battery: true,
+            show_gpu: true,
+            show_cpu: true,
+            show_memory: true,
+            show_storage: true,
+            show_network: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DashboardConfig {
+    pub enabled: bool,
+    pub show_on_hover: bool,
+    pub show_dashboard: bool,
+    pub show_media: bool,
+    pub show_performance: bool,
+    pub show_weather: bool,
+    pub show_notes: bool,
+    pub show_terminal: bool,
+    pub show_hyprland_splash: bool,
+    pub colorize_media_gif: bool,
+    pub use_media_shapes: bool,
+    pub show_clock_seconds: bool,
+    pub ambient_color: bool,
+    pub ambient_opacity: f64,
+    pub profile_pic_shape: i32,
+    pub media_update_interval: u32,
+    pub resource_update_interval: u32,
+    pub drag_threshold: i32,
+    pub hover_thickness: i32,
+    pub hover_width: i32,
+    pub performance: DashboardPerformanceConfig,
+}
+
+impl Default for DashboardConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            show_on_hover: true,
+            show_dashboard: true,
+            show_media: true,
+            show_performance: true,
+            show_weather: true,
+            show_notes: true,
+            show_terminal: false,
+            show_hyprland_splash: false,
+            colorize_media_gif: true,
+            use_media_shapes: false,
+            show_clock_seconds: false,
+            ambient_color: true,
+            ambient_opacity: 0.30,
+            profile_pic_shape: 9,
+            media_update_interval: 500,
+            resource_update_interval: 1000,
+            drag_threshold: 50,
+            hover_thickness: 10,
+            hover_width: 50,
+            performance: DashboardPerformanceConfig::default(),
+        }
+    }
+}
+
+impl DashboardConfig {
+    /// Returns `hover_width` clamped to `[0.0, 100.0]` percentage.
+    #[must_use]
+    pub fn clamped_hover_width(&self) -> f32 {
+        (self.hover_width as f32).clamp(0.0, 100.0)
+    }
+
+    /// Returns `hover_thickness` clamped to `>= 0.0`.
+    #[must_use]
+    pub fn clamped_hover_thickness(&self) -> f32 {
+        (self.hover_thickness as f32).max(0.0)
+    }
+
+    /// Returns `drag_threshold` clamped to `>= 0.0`.
+    #[must_use]
+    pub fn clamped_drag_threshold(&self) -> f32 {
+        (self.drag_threshold as f32).max(0.0)
+    }
+
+    /// Returns `ambient_opacity` clamped to `[0.0, 1.0]`.
+    #[must_use]
+    pub fn clamped_ambient_opacity(&self) -> f32 {
+        if self.ambient_opacity.is_finite() {
+            (self.ambient_opacity as f32).clamp(0.0, 1.0)
+        } else {
+            0.30
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct NotifsConfig {
@@ -448,7 +570,6 @@ macro_rules! section_stub {
 section_stub!(AiConfig);
 section_stub!(AudioConfig);
 section_stub!(BackgroundConfig);
-section_stub!(DashboardConfig);
 section_stub!(LauncherConfig);
 section_stub!(LockConfig);
 section_stub!(NexusConfig);
@@ -492,6 +613,39 @@ position = "top"
         let serialized = toml::to_string_pretty(&cfg)?;
         let reparsed: ConfigRoot = toml::from_str(&serialized)?;
         assert_eq!(cfg, reparsed);
+        Ok(())
+    }
+
+    #[test]
+    fn dashboard_and_border_configs_clamp_and_roundtrip() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let raw = r#"
+[border]
+thickness = 0
+
+[dashboard]
+enabled = true
+show_on_hover = false
+show_media = false
+show_clock_seconds = true
+hover_thickness = -5
+hover_width = 180
+drag_threshold = 64
+ambient_opacity = 1.8
+
+[dashboard.performance]
+show_gpu = false
+"#;
+        let cfg: ConfigRoot = toml::from_str(raw)?;
+        assert_eq!(cfg.border.clamped_thickness(), 2);
+        assert!(!cfg.dashboard.show_on_hover);
+        assert!(!cfg.dashboard.show_media);
+        assert!(cfg.dashboard.show_clock_seconds);
+        assert!(!cfg.dashboard.performance.show_gpu);
+        assert!((cfg.dashboard.clamped_hover_thickness() - 0.0).abs() < f32::EPSILON);
+        assert!((cfg.dashboard.clamped_hover_width() - 100.0).abs() < f32::EPSILON);
+        assert!((cfg.dashboard.clamped_drag_threshold() - 64.0).abs() < f32::EPSILON);
+        assert!((cfg.dashboard.clamped_ambient_opacity() - 1.0).abs() < f32::EPSILON);
         Ok(())
     }
 }

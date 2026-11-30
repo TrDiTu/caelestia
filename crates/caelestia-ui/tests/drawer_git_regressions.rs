@@ -32,6 +32,7 @@ fn make_ctx(bar_is_island: bool) -> RegistryScreenContext {
         show_over_fullscreen: false,
         osd_active: false,
         context_popout_open: false,
+        ..Default::default()
     }
 }
 
@@ -150,6 +151,7 @@ fn matrix_disabled_drawer_is_inert_across_all_subsystems() {
                     reserve_when_open: true,
                     exclusive_zone: 64,
                     hover_thickness: 12.0,
+                    hover_width: 100.0,
                     show_on_hover,
                     drag_threshold: 20.0,
                     radius: 16.0,
@@ -220,6 +222,7 @@ fn matrix_input_mask_always_contains_every_hover_and_drag_trigger() {
                 reserve_when_open: false,
                 exclusive_zone: 0,
                 hover_thickness: 14.0,
+                hover_width: 100.0,
                 show_on_hover: true,
                 drag_threshold: 24.0,
                 radius: 16.0,
@@ -279,6 +282,7 @@ fn matrix_keyboard_and_fullscreen_invariants() {
                     reserve_when_open: false,
                     exclusive_zone: 0,
                     hover_thickness: 4.0,
+                    hover_width: 100.0,
                     show_on_hover: false,
                     drag_threshold: 24.0,
                     radius: 16.0,
@@ -328,6 +332,7 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
             reserve_when_open: false,
             exclusive_zone: 0,
             hover_thickness: 4.0,
+            hover_width: 100.0,
             show_on_hover: true,
             drag_threshold: 24.0,
             radius: 16.0,
@@ -349,6 +354,7 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
         reserve_when_open: false,
         exclusive_zone: 0,
         hover_thickness: 0.0,
+        hover_width: 100.0,
         show_on_hover: false,
         drag_threshold: 0.0,
         radius: 16.0,
@@ -369,6 +375,7 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
         reserve_when_open: false,
         exclusive_zone: 0,
         hover_thickness: 0.0,
+        hover_width: 100.0,
         show_on_hover: false,
         drag_threshold: 0.0,
         radius: 16.0,
@@ -437,6 +444,7 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
                 reserve_when_open: true,
                 exclusive_zone: 56,
                 hover_thickness: 0.0,
+                hover_width: 100.0,
                 show_on_hover: false,
                 drag_threshold: 0.0,
                 radius: 0.0,

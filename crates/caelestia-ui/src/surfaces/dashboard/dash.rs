@@ -1,9 +1,10 @@
 //! Dashboard Tab 1 (`Dash.qml` & `dash/*.qml`) composed strictly from shared `crate::components::*`
 //! and `theme.tokens.*` with zero inline custom components or hardcoded dimensions.
 
+use caelestia_config::schema::ConfigRoot;
 use iced_core::{Alignment, Element, Length};
 use iced_wgpu::Renderer;
-use iced_widget::{column, container, row, stack};
+use iced_widget::{Column, column, container, row, stack};
 
 use crate::components::{
     ButtonVariant, CircularProgressStyle, caelestia_logo, calendar_month_with_events,
@@ -21,6 +22,8 @@ pub struct DashState {
     pub uptime: String,
     pub hour: String,
     pub minute: String,
+    pub second: String,
+    pub am_pm: String,
     pub month_label: String,
     pub days_in_month: u8,
     pub prev_month_days: u8,
@@ -48,6 +51,8 @@ impl Default for DashState {
             uptime: "up 12 hours, 49 minutes".to_string(),
             hour: "01".to_string(),
             minute: "15".to_string(),
+            second: "00".to_string(),
+            am_pm: "AM".to_string(),
             month_label: "November 2026".to_string(),
             days_in_month: 30,
             prev_month_days: 31,
@@ -197,23 +202,52 @@ fn user_card<'a, M: Clone + 'a>(
 
 fn datetime_card<'a, M: Clone + 'a>(
     theme: &'a UiTheme,
+    config: &ConfigRoot,
     state: &'a DashState,
 ) -> Element<'a, M, iced_core::Theme, Renderer> {
     let t = &theme.tokens;
-    let inner = container(
-        column![
-            styled_text(theme, &state.hour, t.font_large * 1.5, theme.on_surface()),
-            styled_text(theme, "•••", t.font_small, theme.primary()),
-            styled_text(theme, &state.minute, t.font_large * 1.5, theme.primary()),
-        ]
+    let mut col = Column::new()
+        .push(styled_text(
+            theme,
+            &state.hour,
+            t.font_large * 1.5,
+            theme.on_surface(),
+        ))
+        .push(styled_text(theme, "•••", t.font_small, theme.primary()))
+        .push(styled_text(
+            theme,
+            &state.minute,
+            t.font_large * 1.5,
+            theme.primary(),
+        ))
         .spacing(t.spacing_extra_small)
-        .align_x(Alignment::Center),
-    )
-    .padding(t.padding_large)
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .align_x(iced_core::alignment::Horizontal::Center)
-    .align_y(iced_core::alignment::Vertical::Center);
+        .align_x(Alignment::Center);
+
+    if config.dashboard.show_clock_seconds {
+        col = col
+            .push(styled_text(theme, "•••", t.font_small, theme.primary()))
+            .push(styled_text(
+                theme,
+                &state.second,
+                t.font_large * 1.5,
+                theme.on_surface(),
+            ));
+    }
+    if config.services.use_twelve_hour_clock {
+        col = col.push(styled_text(
+            theme,
+            &state.am_pm,
+            t.font_title_medium,
+            theme.primary(),
+        ));
+    }
+
+    let inner = container(col)
+        .padding(t.padding_large)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(iced_core::alignment::Horizontal::Center)
+        .align_y(iced_core::alignment::Vertical::Center);
 
     container(styled_rect(
         theme,
@@ -262,23 +296,45 @@ fn calendar_card<'a, M: Clone + 'a>(
 
 fn resources_card<'a, M: Clone + 'a>(
     theme: &'a UiTheme,
+    config: &ConfigRoot,
     state: &'a DashState,
 ) -> Element<'a, M, iced_core::Theme, Renderer> {
     let t = &theme.tokens;
-    let inner = container(
-        column![
-            resource_ring(theme, state.cpu_fraction, "memory", theme.primary()),
-            resource_ring(theme, state.mem_fraction, "memory_alt", theme.tertiary()),
-            resource_ring(theme, state.disk_fraction, "hard_disk", theme.secondary()),
-        ]
+    let perf = &config.dashboard.performance;
+    let mut col = Column::new()
         .spacing(t.spacing_medium)
-        .align_x(Alignment::Center),
-    )
-    .padding(t.padding_large)
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .align_x(iced_core::alignment::Horizontal::Center)
-    .align_y(iced_core::alignment::Vertical::Center);
+        .align_x(Alignment::Center);
+    if perf.show_cpu {
+        col = col.push(resource_ring(
+            theme,
+            state.cpu_fraction,
+            "memory",
+            theme.primary(),
+        ));
+    }
+    if perf.show_memory {
+        col = col.push(resource_ring(
+            theme,
+            state.mem_fraction,
+            "memory_alt",
+            theme.tertiary(),
+        ));
+    }
+    if perf.show_storage {
+        col = col.push(resource_ring(
+            theme,
+            state.disk_fraction,
+            "hard_disk",
+            theme.secondary(),
+        ));
+    }
+
+    let inner = container(col)
+        .padding(t.padding_large)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(iced_core::alignment::Horizontal::Center)
+        .align_y(iced_core::alignment::Vertical::Center);
 
     container(styled_rect(
         theme,
@@ -370,18 +426,19 @@ fn media_card<'a, M: Clone + 'a>(
     .into()
 }
 
-/// Renders Dashboard Tab 1 (`Dash.qml` 2-row x 6-column Bento layout).
+/// Renders Dashboard Tab 1 (`Dash.qml` 2-row x 6-column Bento layout) driven by `ConfigRoot`.
 #[must_use]
-pub fn dash_view<'a, M: Clone + 'a>(
+pub fn dash_view_with_config<'a, M: Clone + 'a>(
     theme: &'a UiTheme,
+    config: &ConfigRoot,
     state: &'a DashState,
 ) -> Element<'a, M, iced_core::Theme, Renderer> {
     let gap = theme.tokens.spacing_medium;
     let top_row = row![weather_card(theme, state), user_card(theme, state)].spacing(gap);
     let bottom_row = row![
-        datetime_card(theme, state),
+        datetime_card(theme, config, state),
         calendar_card(theme, state),
-        resources_card(theme, state),
+        resources_card(theme, config, state),
     ]
     .spacing(gap)
     .height(Length::Fill);
@@ -395,4 +452,13 @@ pub fn dash_view<'a, M: Clone + 'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+}
+
+/// Renders Dashboard Tab 1 using default [`ConfigRoot`] settings.
+#[must_use]
+pub fn dash_view<'a, M: Clone + 'a>(
+    theme: &'a UiTheme,
+    state: &'a DashState,
+) -> Element<'a, M, iced_core::Theme, Renderer> {
+    dash_view_with_config(theme, &ConfigRoot::default(), state)
 }

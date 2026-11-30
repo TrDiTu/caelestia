@@ -44,6 +44,7 @@ fn desc(
         reserve_when_open,
         exclusive_zone,
         hover_thickness,
+        hover_width: 100.0,
         show_on_hover,
         drag_threshold,
         radius: 18.0,
@@ -75,6 +76,7 @@ fn ctx() -> RegistryScreenContext {
         show_over_fullscreen: false,
         osd_active: false,
         context_popout_open: false,
+        ..Default::default()
     }
 }
 
@@ -298,11 +300,11 @@ fn assert_closed_regions_and_triggers(reg: &mut DrawerRegistry, c: &RegistryScre
         Some(DrawerId::Dashboard)
     );
     assert_eq!(
-        reg.evaluate_drag("DP-1", c, (650.0, 10.0), (650.0, 50.0)),
+        reg.evaluate_drag("DP-1", c, (650.0, 4.0), (650.0, 60.0)),
         Some((DrawerId::Dashboard, true))
     );
     assert_eq!(
-        reg.evaluate_drag("DP-1", c, (650.0, 1070.0), (650.0, 1020.0)),
+        reg.evaluate_drag("DP-1", c, (650.0, 1074.0), (650.0, 1020.0)),
         Some((DrawerId::Launcher, true))
     );
 }

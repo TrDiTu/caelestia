@@ -2,7 +2,7 @@
 
 use caelestia_wayland::{KeyboardInteractivity, Layer};
 
-use super::{DrawerId, DrawerRegistry, RegistryScreenContext};
+use super::{DrawerEdge, DrawerId, DrawerRegistry, PanelRegion, RegistryScreenContext};
 
 impl DrawerRegistry {
     /// Computes remaining vertical space below open `counts_for_notif_room` drawers.
@@ -99,6 +99,61 @@ impl DrawerRegistry {
             Layer::Overlay
         } else {
             Layer::Top
+        }
+    }
+
+    /// Computes a drawer's [`PanelRegion`] using global screen bounds, `side_column_width`,
+    /// and descriptor `radius`/`deform_scale` (`Panels.qml` lines 327-335).
+    #[must_use]
+    pub fn solve_panel_region(
+        &self,
+        screen_name: &str,
+        id: DrawerId,
+        ctx: &RegistryScreenContext,
+        open: bool,
+        panel_size: (f32, f32),
+    ) -> PanelRegion {
+        let desc = self.descriptors.iter().find(|d| d.id == id);
+        let edge = desc.map_or(DrawerEdge::Top, |d| d.edge);
+        let radius = desc.map_or(ctx.panel_rounding, |d| d.radius);
+        let deform_scale = desc.map_or(0.0, |d| d.deform_scale);
+
+        let usable_w = (ctx.win_width - ctx.left_margin - ctx.right_margin).max(1.0);
+        let usable_h = (ctx.win_height - ctx.top_margin - ctx.bottom_margin).max(1.0);
+        let w = panel_size.0.max(0.0);
+        let h = panel_size.1.max(0.0);
+        let column = self.side_column_width(screen_name);
+
+        let centered_x = || -> f32 {
+            let c = ((usable_w - w) * 0.5).max(0.0);
+            if column <= 0.0 {
+                c
+            } else if ctx.bar_position == "right" {
+                c.max(column + ctx.side_column_gap)
+            } else {
+                c.min((usable_w - column - w - ctx.side_column_gap).max(0.0))
+            }
+        };
+
+        let (x, y) = match edge {
+            DrawerEdge::Top => (centered_x(), 0.0),
+            DrawerEdge::Bottom => (centered_x(), (usable_h - h).max(0.0)),
+            DrawerEdge::Right => ((usable_w - w).max(0.0), ((usable_h - h) * 0.5).max(0.0)),
+            DrawerEdge::Left => (0.0, ((usable_h - h) * 0.5).max(0.0)),
+            DrawerEdge::Floating => (centered_x(), ((usable_h - h) * 0.5).max(0.0)),
+        };
+
+        PanelRegion {
+            x,
+            y,
+            width: w,
+            height: h,
+            non_anim_width: w,
+            non_anim_height: h,
+            offset_scale: if open { 0.0 } else { 1.0 },
+            visible: open,
+            radius,
+            deform_scale,
         }
     }
 }
