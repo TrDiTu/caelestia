@@ -4,7 +4,7 @@ use caelestia_config::schema::ConfigRoot;
 use caelestia_config::theme::Scheme;
 use caelestia_core::ipc::IpcRequest;
 use caelestia_ui::app::ShellApp;
-use caelestia_ui::drawers::registry::DrawerId;
+use caelestia_ui::drawers::DrawerId;
 use caelestia_ui::state::{PanelKind, ShellMsg, ShellState};
 use caelestia_ui::surfaces::dashboard::DashboardTab;
 use caelestia_wayland::{BridgeCommand, KeyboardInteractivity, ShellProgram};

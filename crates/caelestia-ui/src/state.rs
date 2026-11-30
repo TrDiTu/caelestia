@@ -14,8 +14,9 @@ use caelestia_wayland::{
     SurfaceId,
 };
 
-use crate::drawers::registry::{
-    BlobInvertedRectSpec, DrawerId, DrawerRegistry, PanelRegion, RegistryScreenContext,
+use crate::drawers::{
+    BlobInvertedRectSpec, DrawerId, DrawerRegistry, ExclusionsState, PanelRegion,
+    RegistryScreenContext,
 };
 use crate::shaders::BlobGroupUniforms;
 use crate::surfaces::dashboard::{DashboardState, DashboardTab, drawer_descriptor};
@@ -453,6 +454,13 @@ impl ShellState {
     pub fn drawer_blur_rects(&self, screen_w: f32, screen_h: f32) -> Vec<BlurRect> {
         let ctx = self.screen_ctx(screen_w, screen_h);
         self.drawer_registry.solve_blur_rects("default", &ctx)
+    }
+
+    /// Computes descriptor-driven exclusion zones and usable area for the primary screen.
+    #[must_use]
+    pub fn drawer_exclusions(&self, screen_w: f32, screen_h: f32) -> ExclusionsState {
+        let ctx = self.screen_ctx(screen_w, screen_h);
+        self.drawer_registry.solve_exclusions("default", &ctx)
     }
 
     fn sync_dashboard_registry(&mut self, open: bool) {

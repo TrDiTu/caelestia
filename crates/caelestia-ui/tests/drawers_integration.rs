@@ -2,7 +2,7 @@
 
 use caelestia_ui::drawers::{
     BlobInvertedRectSpec, DrawerDescriptor, DrawerEdge, DrawerId, DrawerOwnership, DrawerRegistry,
-    ExclusionsInput, ExclusionsState, InputMaskMode, PanelRegion, RegistryScreenContext,
+    InputMaskMode, PanelRegion, RegistryScreenContext,
 };
 use caelestia_ui::shaders::MAX_BLOB_RECTS;
 use caelestia_wayland::{KeyboardInteractivity, Layer};
@@ -39,6 +39,26 @@ fn default_ctx() -> RegistryScreenContext {
 fn exclusions_and_registry_pipeline_work_end_to_end() {
     let mut reg = DrawerRegistry::new();
     reg.register(DrawerDescriptor {
+        id: DrawerId::Bar,
+        edge: DrawerEdge::Top,
+        ownership: DrawerOwnership::PerScreen,
+        enabled: true,
+        wants_keyboard: false,
+        suppress_on_fullscreen: false,
+        is_transient_overlay: false,
+        pinnable: false,
+        counts_for_notif_room: false,
+        in_side_column: false,
+        participates_in_blob_group: false,
+        reserve_when_open: true,
+        exclusive_zone: 40,
+        hover_thickness: 0.0,
+        show_on_hover: false,
+        drag_threshold: 0.0,
+        radius: 0.0,
+        deform_scale: 0.0,
+    });
+    reg.register(DrawerDescriptor {
         id: DrawerId::Dashboard,
         edge: DrawerEdge::Top,
         ownership: DrawerOwnership::PerScreen,
@@ -50,6 +70,8 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
         counts_for_notif_room: false,
         in_side_column: false,
         participates_in_blob_group: true,
+        reserve_when_open: false,
+        exclusive_zone: 0,
         hover_thickness: 4.0,
         show_on_hover: true,
         drag_threshold: 24.0,
@@ -68,6 +90,8 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
         counts_for_notif_room: false,
         in_side_column: false,
         participates_in_blob_group: true,
+        reserve_when_open: false,
+        exclusive_zone: 0,
         hover_thickness: 4.0,
         show_on_hover: true,
         drag_threshold: 24.0,
@@ -86,6 +110,8 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
         counts_for_notif_room: false,
         in_side_column: true,
         participates_in_blob_group: true,
+        reserve_when_open: true,
+        exclusive_zone: 360,
         hover_thickness: 0.0,
         show_on_hover: false,
         drag_threshold: 24.0,
@@ -95,6 +121,7 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
 
     reg.ensure_screen("DP-1");
     reg.ensure_screen("HDMI-A-1");
+    reg.set_open("DP-1", DrawerId::Bar, true);
     if let Some(st) = reg.state_mut("DP-1", DrawerId::Sidebar) {
         st.pinned = true;
         st.open = true;
@@ -110,31 +137,15 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
         };
     }
 
-    let ex = ExclusionsState::compute(&ExclusionsInput {
-        screen_width: 1920,
-        screen_height: 1080,
-        bar_position: "top",
-        bar_exclusive_zone: 40,
-        bar_is_island: false,
-        dock_enabled: false,
-        dock_position: "bottom",
-        dock_exclusive_zone: 0,
-        dock_content_thickness: 0,
-        dock_island_margin: 0,
-        dock_reserve_space: false,
-        dock_dodge_enabled: false,
-        dock_persistent: false,
-        border_thickness: 8,
-        sidebar_enabled: true,
-        sidebar_pinned: true,
-        sidebar_open: true,
-        sidebar_suspended: false,
-        sidebar_width: 360,
-        dock_open: false,
-    });
-    assert_eq!(ex.usable_area.width, 1920 - 8 - 368);
-
     let ctx = default_ctx();
+    let ex = reg.solve_exclusions("DP-1", &ctx);
+    assert_eq!(ex.top_exclusion, 40);
+    assert_eq!(ex.right_exclusion, 360);
+    assert_eq!(ex.left_exclusion, 8);
+    assert_eq!(ex.bottom_exclusion, 8);
+    assert_eq!(ex.usable_area.width, 1920 - 8 - 360);
+    assert_eq!(ex.usable_area.height, 1080 - 40 - 8);
+
     assert!(reg.sidebar_passthrough("DP-1", 0));
     assert_eq!(
         reg.keyboard_interactivity("DP-1"),
@@ -152,6 +163,8 @@ fn exclusions_and_registry_pipeline_work_end_to_end() {
     let mut fs_ctx = ctx.clone();
     fs_ctx.has_fullscreen = true;
     reg.set_fullscreen("DP-1", true);
+    // Pinned sidebar stays reserved during fullscreen suspension
+    assert_eq!(reg.solve_exclusions("DP-1", &fs_ctx).right_exclusion, 360);
     assert_eq!(reg.solve_input_mask("DP-1", &fs_ctx), InputMaskMode::Empty);
     reg.set_fullscreen("DP-1", false);
     assert_eq!(

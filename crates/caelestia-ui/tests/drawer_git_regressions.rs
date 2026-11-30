@@ -3,7 +3,7 @@
 
 use caelestia_ui::drawers::{
     BlobInvertedRectSpec, DrawerDescriptor, DrawerEdge, DrawerId, DrawerOwnership, DrawerRegistry,
-    ExclusionsInput, ExclusionsState, InputMaskMode, PanelRegion, RegistryScreenContext,
+    InputMaskMode, PanelRegion, RegistryScreenContext,
 };
 use caelestia_wayland::{InputRect, KeyboardInteractivity};
 use iced_core::Color;
@@ -147,6 +147,8 @@ fn matrix_disabled_drawer_is_inert_across_all_subsystems() {
                     counts_for_notif_room: false,
                     in_side_column: false,
                     participates_in_blob_group: true,
+                    reserve_when_open: true,
+                    exclusive_zone: 64,
                     hover_thickness: 12.0,
                     show_on_hover,
                     drag_threshold: 20.0,
@@ -163,6 +165,11 @@ fn matrix_disabled_drawer_is_inert_across_all_subsystems() {
                     Some(false)
                 );
                 assert!(!reg.wants_keyboard("DP-1"));
+                let ex = reg.solve_exclusions("DP-1", &ctx);
+                assert_eq!(ex.top_exclusion, 8);
+                assert_eq!(ex.bottom_exclusion, 8);
+                assert_eq!(ex.left_exclusion, 8);
+                assert_eq!(ex.right_exclusion, 8);
                 assert!(reg.solve_blur_rects("DP-1", &ctx).is_empty());
                 assert_eq!(
                     reg.to_blob_uniforms(
@@ -210,6 +217,8 @@ fn matrix_input_mask_always_contains_every_hover_and_drag_trigger() {
                 counts_for_notif_room: false,
                 in_side_column: false,
                 participates_in_blob_group: true,
+                reserve_when_open: false,
+                exclusive_zone: 0,
                 hover_thickness: 14.0,
                 show_on_hover: true,
                 drag_threshold: 24.0,
@@ -267,6 +276,8 @@ fn matrix_keyboard_and_fullscreen_invariants() {
                     counts_for_notif_room: false,
                     in_side_column: false,
                     participates_in_blob_group: true,
+                    reserve_when_open: false,
+                    exclusive_zone: 0,
                     hover_thickness: 4.0,
                     show_on_hover: false,
                     drag_threshold: 24.0,
@@ -300,7 +311,6 @@ fn matrix_keyboard_and_fullscreen_invariants() {
 /// Historical regression guards (`57dfdd03`, `4cc1143c`, `f7cc66f1`, `b73ca090`).
 #[test]
 fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
-    let ctx = make_ctx(false);
     let mut reg = DrawerRegistry::new();
     for id in [DrawerId::Dashboard, DrawerId::Session] {
         reg.register(DrawerDescriptor {
@@ -315,6 +325,8 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
             counts_for_notif_room: false,
             in_side_column: false,
             participates_in_blob_group: true,
+            reserve_when_open: false,
+            exclusive_zone: 0,
             hover_thickness: 4.0,
             show_on_hover: true,
             drag_threshold: 24.0,
@@ -334,6 +346,8 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
         counts_for_notif_room: false,
         in_side_column: false,
         participates_in_blob_group: true,
+        reserve_when_open: false,
+        exclusive_zone: 0,
         hover_thickness: 0.0,
         show_on_hover: false,
         drag_threshold: 0.0,
@@ -352,6 +366,8 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
         counts_for_notif_room: false,
         in_side_column: false,
         participates_in_blob_group: true,
+        reserve_when_open: false,
+        exclusive_zone: 0,
         hover_thickness: 0.0,
         show_on_hover: false,
         drag_threshold: 0.0,
@@ -398,28 +414,60 @@ fn git_log_transient_exclusivity_exclusions_and_popout_overlap() {
     }
     assert!(reg.popout_covers_notifications("DP-1"));
 
-    // 4cc1143c: Exclusions does not double-count border thickness on dock edges
-    let ex = ExclusionsState::compute(&ExclusionsInput {
-        screen_width: ctx.win_width as i32,
-        screen_height: ctx.win_height as i32,
-        bar_position: "top",
-        bar_exclusive_zone: 40,
-        bar_is_island: false,
-        dock_enabled: true,
-        dock_position: "bottom",
-        dock_exclusive_zone: 56,
-        dock_content_thickness: 48,
-        dock_island_margin: 8,
-        dock_reserve_space: false,
-        dock_dodge_enabled: false,
-        dock_persistent: false,
-        border_thickness: 8,
-        sidebar_enabled: false,
-        sidebar_pinned: false,
-        sidebar_open: false,
-        sidebar_suspended: false,
-        sidebar_width: 360,
-        dock_open: false,
-    });
-    assert_eq!(ex.bottom_exclusion, 56);
+    // 4cc1143c: Exclusions does not double-count border thickness on dock edges,
+    // and matrix check across all 4 edges + island mode.
+    for bar_is_island in [false, true] {
+        let mctx = make_ctx(bar_is_island);
+        let fallback = if bar_is_island { 0 } else { 8 };
+        for edge in [
+            DrawerEdge::Top,
+            DrawerEdge::Bottom,
+            DrawerEdge::Left,
+            DrawerEdge::Right,
+        ] {
+            let mut ex_reg = DrawerRegistry::new();
+            ex_reg.register(DrawerDescriptor {
+                id: DrawerId::Dock,
+                edge,
+                ownership: DrawerOwnership::PerScreen,
+                enabled: true,
+                wants_keyboard: false,
+                suppress_on_fullscreen: false,
+                is_transient_overlay: false,
+                pinnable: false,
+                counts_for_notif_room: false,
+                in_side_column: false,
+                participates_in_blob_group: false,
+                reserve_when_open: true,
+                exclusive_zone: 56,
+                hover_thickness: 0.0,
+                show_on_hover: false,
+                drag_threshold: 0.0,
+                radius: 0.0,
+                deform_scale: 0.0,
+            });
+            ex_reg.ensure_screen("DP-1");
+            ex_reg.set_open("DP-1", DrawerId::Dock, true);
+            let ex = ex_reg.solve_exclusions("DP-1", &mctx);
+            match edge {
+                DrawerEdge::Top => {
+                    assert_eq!(ex.top_exclusion, 56);
+                    assert_eq!(ex.bottom_exclusion, fallback);
+                }
+                DrawerEdge::Bottom => {
+                    assert_eq!(ex.bottom_exclusion, 56);
+                    assert_eq!(ex.top_exclusion, fallback);
+                }
+                DrawerEdge::Left => {
+                    assert_eq!(ex.left_exclusion, 56);
+                    assert_eq!(ex.right_exclusion, fallback);
+                }
+                DrawerEdge::Right => {
+                    assert_eq!(ex.right_exclusion, 56);
+                    assert_eq!(ex.left_exclusion, fallback);
+                }
+                DrawerEdge::Floating => {}
+            }
+        }
+    }
 }

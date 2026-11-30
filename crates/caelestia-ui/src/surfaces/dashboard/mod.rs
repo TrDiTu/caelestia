@@ -9,7 +9,7 @@ use iced_wgpu::Renderer;
 use iced_widget::{column, container};
 
 use crate::components::{TabItem, dashboard_tabs, styled_rect, styled_text};
-use crate::drawers::registry::{DrawerDescriptor, DrawerEdge, DrawerId, DrawerOwnership};
+use crate::drawers::{DrawerDescriptor, DrawerEdge, DrawerId, DrawerOwnership};
 use crate::theme::UiTheme;
 use dash::{DashState, dash_view};
 
@@ -34,6 +34,8 @@ pub fn drawer_descriptor(config: &ConfigRoot) -> DrawerDescriptor {
         counts_for_notif_room: false,
         in_side_column: false,
         participates_in_blob_group: true,
+        reserve_when_open: false,
+        exclusive_zone: 0,
         hover_thickness: tokens.padding_extra_small,
         show_on_hover: true,
         drag_threshold: tokens.spacing_large * 1.5,
