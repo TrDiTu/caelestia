@@ -2,10 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::Instant;
 
 use caelestia_config::TranslationCatalog;
 use caelestia_config::schema::{BorderConfig, ConfigRoot};
-use caelestia_config::theme::Scheme;
+use caelestia_config::theme::{AnimPreset, Scheme};
 use caelestia_core::appdb::AppDb;
 use caelestia_core::dbus::notifications::NotificationStore;
 use caelestia_core::ipc::{IpcRequest, IpcResponse};
@@ -14,6 +15,7 @@ use caelestia_wayland::{
     SurfaceId,
 };
 
+use crate::components::motion::{AnimKey, MotionEngine};
 use crate::drawers::{
     BlobInvertedRectSpec, DrawerId, DrawerRegistry, ExclusionsState, InputMaskMode,
     RegistryScreenContext,
@@ -286,6 +288,9 @@ pub struct ShellState {
     pub drawer_registry: DrawerRegistry,
     pub dashboard: DashboardState,
     pub screens: HashMap<String, ScreenMetrics>,
+    pub motion: MotionEngine,
+    last_frame_at: Option<Instant>,
+    animating_drawers: bool,
     drawers_cache: HashMap<String, DrawersSurfaceCache>,
 }
 
@@ -319,6 +324,9 @@ impl ShellState {
             drawer_registry,
             dashboard: DashboardState::default(),
             screens,
+            motion: MotionEngine::new(),
+            last_frame_at: None,
+            animating_drawers: false,
             drawers_cache: HashMap::new(),
         };
         state.sync_dashboard_registry("default", false);
@@ -739,11 +747,24 @@ impl ShellState {
             .set_open(screen_name, DrawerId::Dashboard, open);
         let ctx = self.screen_ctx_for(screen_name);
         let size = dashboard_panel_size(&self.theme.tokens);
-        let region = self.drawer_registry.solve_panel_region(
+        let key = AnimKey::DrawerOffset(DrawerId::Dashboard, screen_name.to_string());
+        let initial = self
+            .drawer_registry
+            .state(screen_name, DrawerId::Dashboard)
+            .map_or(if open { 0.0 } else { 1.0 }, |s| s.region.offset_scale);
+        let target = if open { 0.0 } else { 1.0 };
+        let offset = self.motion.set_scalar_target(
+            key,
+            initial,
+            target,
+            &self.theme.tokens.motion,
+            AnimPreset::DefaultSpatial,
+        );
+        let region = self.drawer_registry.solve_panel_region_at_offset(
             screen_name,
             DrawerId::Dashboard,
             &ctx,
-            open,
+            offset,
             size,
         );
         if let Some(st) = self
@@ -751,7 +772,66 @@ impl ShellState {
             .state_mut(screen_name, DrawerId::Dashboard)
         {
             st.region = region;
+            if !self.motion.has_active() {
+                st.inv_deform = [1.0, 0.0, 0.0, 1.0];
+            }
         }
+    }
+
+    /// Advances active animations and returns compositor commands (`SetAnimationActive`, `UpdateBlur`, `RequestRedraw`).
+    pub fn tick_animations(&mut self, now: Instant) -> Vec<BridgeCommand> {
+        let dt_s = self
+            .last_frame_at
+            .replace(now)
+            .map_or(1.0 / 60.0, |prev| (now - prev).as_secs_f32())
+            .clamp(0.0005, 0.05);
+        let step = self.motion.advance(dt_s);
+
+        let screen_names: Vec<String> = self.screens.keys().cloned().collect();
+        let mut cmds = Vec::new();
+        for screen in screen_names {
+            let key = AnimKey::DrawerOffset(DrawerId::Dashboard, screen.clone());
+            if let Some(offset) = self.motion.get_scalar(&key) {
+                let ctx = self.screen_ctx_for(&screen);
+                let size = dashboard_panel_size(&self.theme.tokens);
+                let region = self.drawer_registry.solve_panel_region_at_offset(
+                    &screen,
+                    DrawerId::Dashboard,
+                    &ctx,
+                    offset,
+                    size,
+                );
+                let inv_deform = self.motion.step_blob_spring(
+                    DrawerId::Dashboard,
+                    (region.x, region.y),
+                    dt_s,
+                    region.deform_scale,
+                );
+                if let Some(st) = self.drawer_registry.state_mut(&screen, DrawerId::Dashboard) {
+                    st.region = region;
+                    st.inv_deform = inv_deform;
+                }
+                cmds.extend(self.sync_drawers_surface(&screen));
+            }
+        }
+
+        let still_active = self.motion.has_active();
+        if !still_active {
+            self.last_frame_at = None;
+        }
+        if self.animating_drawers != still_active {
+            self.animating_drawers = still_active;
+            cmds.push(BridgeCommand::SetAnimationActive {
+                id: PanelKind::Drawers.surface_id(),
+                active: still_active,
+            });
+        }
+        if step.changed || still_active {
+            cmds.push(BridgeCommand::RequestRedraw(
+                PanelKind::Drawers.surface_id(),
+            ));
+        }
+        cmds
     }
 
     fn sync_drawers_surface(&mut self, screen_name: &str) -> Vec<BridgeCommand> {
@@ -794,6 +874,14 @@ impl ShellState {
                 interactivity: keyboard,
             });
             cache.keyboard = Some(keyboard);
+        }
+        let active = self.motion.has_active();
+        if self.animating_drawers != active {
+            self.animating_drawers = active;
+            if !active {
+                self.last_frame_at = None;
+            }
+            cmds.push(BridgeCommand::SetAnimationActive { id, active });
         }
         cmds
     }

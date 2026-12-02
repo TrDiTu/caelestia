@@ -33,7 +33,6 @@ pub fn scale_blob_uniforms(mut u: BlobGroupUniforms, scale_factor: f32) -> BlobG
         for r in &mut rect.radii {
             *r *= scale_factor;
         }
-        rect.deform[0] *= scale_factor;
     }
     u
 }
@@ -201,7 +200,7 @@ mod tests {
         u.rects[0] = BlobRectUniform {
             bounds: [100.0, 50.0, 400.0, 300.0],
             radii: [18.0; 4],
-            deform: [0.1, 0.0, 0.0, 0.0],
+            deform: [1.0, 0.0, 0.0, 1.0],
         };
 
         let scaled = scale_blob_uniforms(u, 1.5);

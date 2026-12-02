@@ -102,6 +102,13 @@ impl ShellProgram for ShellApp {
         cmds
     }
 
+    fn on_frame(&mut self, surface: SurfaceId, now: std::time::Instant) -> Vec<BridgeCommand> {
+        if surface == PanelKind::Drawers.surface_id() {
+            return self.state.tick_animations(now);
+        }
+        Vec::new()
+    }
+
     fn view(&self, surface: SurfaceId) -> Element<'_, Self::Message, Self::Theme, Renderer> {
         if surface == PanelKind::Drawers.surface_id() {
             let backdrop = blob_group_layer(self.state.drawers_blob_uniforms("default"));
@@ -122,14 +129,16 @@ impl ShellProgram for ShellApp {
                 &self.state.dashboard,
                 ShellMsg::SelectDashboardTab,
             );
+            let x = (ctx.left_margin + st.region.x).max(0.0);
+            let y = ctx.top_margin + st.region.y;
+            let visible_h = (st.region.height + y.min(0.0)).max(0.0);
             let card = container(content)
                 .width(Length::Fixed(st.region.width))
-                .height(Length::Fixed(st.region.height));
-
-            let x = (ctx.left_margin + st.region.x).max(0.0);
-            let y = (ctx.top_margin + st.region.y).max(0.0);
+                .height(Length::Fixed(visible_h))
+                .align_y(iced_core::alignment::Vertical::Bottom)
+                .clip(true);
             let overlay = column![
-                Space::new().height(Length::Fixed(y)),
+                Space::new().height(Length::Fixed(y.max(0.0))),
                 row![Space::new().width(Length::Fixed(x)), card],
             ]
             .width(Length::Fill)

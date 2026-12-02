@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::ConfigError;
-use crate::schema::AppearanceConfig;
+use crate::schema::{AppearanceAnimConfig, AppearanceConfig};
 
 /// Color scheme metadata and Material 3 palette loaded from `~/.local/state/caelestia/scheme.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -245,6 +245,172 @@ pub struct Tokens {
     pub dashboard_media_progress_thickness: f32,
     pub dashboard_tab_indicator_spacing: f32,
     pub dashboard_resource_size: f32,
+    pub motion: MotionTokens,
+}
+
+/// Named Material 3 Expressive motion presets matching `Anim.qml` (`Anim.Type`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AnimPreset {
+    StandardSmall,
+    Standard,
+    StandardLarge,
+    StandardExtraLarge,
+    EmphasizedSmall,
+    Emphasized,
+    EmphasizedLarge,
+    EmphasizedExtraLarge,
+    FastSpatial,
+    DefaultSpatial,
+    SlowSpatial,
+    FastEffects,
+    DefaultEffects,
+    SlowEffects,
+}
+
+/// Fixed-capacity `Copy` cubic Bezier spline segments (max 4 segments).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SplineSegments {
+    pub data: [[f32; 6]; 4],
+    pub len: u8,
+}
+
+impl SplineSegments {
+    #[must_use]
+    pub fn as_slice(&self) -> &[[f32; 6]] {
+        &self.data[..usize::from(self.len).min(4)]
+    }
+}
+
+/// Resolved Material 3 motion tokens (durations + bezier spline segments).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotionTokens {
+    pub enabled: bool,
+    pub scale: f32,
+    pub small_ms: u32,
+    pub normal_ms: u32,
+    pub large_ms: u32,
+    pub extra_large_ms: u32,
+    pub expressive_fast_spatial_ms: u32,
+    pub expressive_default_spatial_ms: u32,
+    pub expressive_slow_spatial_ms: u32,
+    pub expressive_fast_effects_ms: u32,
+    pub expressive_default_effects_ms: u32,
+    pub expressive_slow_effects_ms: u32,
+    pub emphasized: SplineSegments,
+    pub emphasized_accel: SplineSegments,
+    pub emphasized_decel: SplineSegments,
+    pub standard: SplineSegments,
+    pub standard_accel: SplineSegments,
+    pub standard_decel: SplineSegments,
+    pub expressive_fast_spatial: SplineSegments,
+    pub expressive_default_spatial: SplineSegments,
+    pub expressive_slow_spatial: SplineSegments,
+    pub expressive_fast_effects: SplineSegments,
+    pub expressive_default_effects: SplineSegments,
+    pub expressive_slow_effects: SplineSegments,
+}
+
+fn parse_spline_segments(points: &[f64]) -> SplineSegments {
+    let mut data = [[0.2, 0.0, 0.0, 1.0, 1.0, 1.0]; 4];
+    let mut len = 0u8;
+    for chunk in points.as_chunks::<6>().0.iter().take(4) {
+        data[usize::from(len)] = [
+            chunk[0] as f32,
+            chunk[1] as f32,
+            chunk[2] as f32,
+            chunk[3] as f32,
+            chunk[4] as f32,
+            chunk[5] as f32,
+        ];
+        len += 1;
+    }
+    if len == 0 {
+        len = 1;
+    }
+    SplineSegments { data, len }
+}
+
+impl MotionTokens {
+    #[must_use]
+    pub fn from_anim(anim: &AppearanceAnimConfig) -> Self {
+        let d = &anim.durations;
+        let c = &anim.curves;
+        Self {
+            enabled: anim.enabled,
+            scale: d.scale.clamp(0.0, 10.0) as f32,
+            small_ms: anim.effective_duration_ms(d.small),
+            normal_ms: anim.effective_duration_ms(d.normal),
+            large_ms: anim.effective_duration_ms(d.large),
+            extra_large_ms: anim.effective_duration_ms(d.extra_large),
+            expressive_fast_spatial_ms: anim.effective_duration_ms(d.expressive_fast_spatial),
+            expressive_default_spatial_ms: anim.effective_duration_ms(d.expressive_default_spatial),
+            expressive_slow_spatial_ms: anim.effective_duration_ms(d.expressive_slow_spatial),
+            expressive_fast_effects_ms: anim.effective_duration_ms(d.expressive_fast_effects),
+            expressive_default_effects_ms: anim.effective_duration_ms(d.expressive_default_effects),
+            expressive_slow_effects_ms: anim.effective_duration_ms(d.expressive_slow_effects),
+            emphasized: parse_spline_segments(&c.emphasized),
+            emphasized_accel: parse_spline_segments(&c.emphasized_accel),
+            emphasized_decel: parse_spline_segments(&c.emphasized_decel),
+            standard: parse_spline_segments(&c.standard),
+            standard_accel: parse_spline_segments(&c.standard_accel),
+            standard_decel: parse_spline_segments(&c.standard_decel),
+            expressive_fast_spatial: parse_spline_segments(&c.expressive_fast_spatial),
+            expressive_default_spatial: parse_spline_segments(&c.expressive_default_spatial),
+            expressive_slow_spatial: parse_spline_segments(&c.expressive_slow_spatial),
+            expressive_fast_effects: parse_spline_segments(&c.expressive_fast_effects),
+            expressive_default_effects: parse_spline_segments(&c.expressive_default_effects),
+            expressive_slow_effects: parse_spline_segments(&c.expressive_slow_effects),
+        }
+    }
+
+    /// Collapses arbitrary custom duration `ms` to `0` when animations are disabled.
+    #[must_use]
+    pub fn duration_ms(&self, ms: u32) -> u32 {
+        if !self.enabled {
+            0
+        } else {
+            (ms as f32 * self.scale).round().max(0.0) as u32
+        }
+    }
+
+    /// Resolves `(duration_ms, spline_segments)` for a typed [`AnimPreset`].
+    #[must_use]
+    pub fn resolve(&self, preset: AnimPreset) -> (u32, &[[f32; 6]]) {
+        match preset {
+            AnimPreset::StandardSmall => (self.small_ms, self.standard.as_slice()),
+            AnimPreset::Standard => (self.normal_ms, self.standard.as_slice()),
+            AnimPreset::StandardLarge => (self.large_ms, self.standard.as_slice()),
+            AnimPreset::StandardExtraLarge => (self.extra_large_ms, self.standard.as_slice()),
+            AnimPreset::EmphasizedSmall => (self.small_ms, self.emphasized.as_slice()),
+            AnimPreset::Emphasized => (self.normal_ms, self.emphasized.as_slice()),
+            AnimPreset::EmphasizedLarge => (self.large_ms, self.emphasized.as_slice()),
+            AnimPreset::EmphasizedExtraLarge => (self.extra_large_ms, self.emphasized.as_slice()),
+            AnimPreset::FastSpatial => (
+                self.expressive_fast_spatial_ms,
+                self.expressive_fast_spatial.as_slice(),
+            ),
+            AnimPreset::DefaultSpatial => (
+                self.expressive_default_spatial_ms,
+                self.expressive_default_spatial.as_slice(),
+            ),
+            AnimPreset::SlowSpatial => (
+                self.expressive_slow_spatial_ms,
+                self.expressive_slow_spatial.as_slice(),
+            ),
+            AnimPreset::FastEffects => (
+                self.expressive_fast_effects_ms,
+                self.expressive_fast_effects.as_slice(),
+            ),
+            AnimPreset::DefaultEffects => (
+                self.expressive_default_effects_ms,
+                self.expressive_default_effects.as_slice(),
+            ),
+            AnimPreset::SlowEffects => (
+                self.expressive_slow_effects_ms,
+                self.expressive_slow_effects.as_slice(),
+            ),
+        }
+    }
 }
 
 impl Tokens {
@@ -290,6 +456,31 @@ impl Tokens {
             dashboard_media_progress_thickness: 5.0,
             dashboard_tab_indicator_spacing: 5.0,
             dashboard_resource_size: 62.0,
+            motion: MotionTokens::from_anim(&app.anim),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn motion_tokens_respect_disabled_and_scale() {
+        let mut anim = AppearanceAnimConfig::default();
+        let default_tokens = MotionTokens::from_anim(&anim);
+        assert_eq!(default_tokens.resolve(AnimPreset::DefaultSpatial).0, 500);
+        assert_eq!(default_tokens.emphasized.len, 2);
+
+        anim.durations.scale = 0.5;
+        let scaled = MotionTokens::from_anim(&anim);
+        assert_eq!(scaled.resolve(AnimPreset::DefaultSpatial).0, 250);
+        assert_eq!(scaled.resolve(AnimPreset::FastEffects).0, 75);
+
+        anim.enabled = false;
+        let disabled = MotionTokens::from_anim(&anim);
+        assert_eq!(disabled.resolve(AnimPreset::DefaultSpatial).0, 0);
+        assert_eq!(disabled.resolve(AnimPreset::SlowEffects).0, 0);
+        assert_eq!(disabled.duration_ms(2000), 0);
     }
 }

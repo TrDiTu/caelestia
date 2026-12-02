@@ -166,13 +166,118 @@ impl Default for AppearanceFontConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
+pub struct AppearanceAnimDurationsConfig {
+    pub scale: f64,
+    pub small: u32,
+    pub normal: u32,
+    pub large: u32,
+    pub extra_large: u32,
+    pub expressive_fast_spatial: u32,
+    pub expressive_default_spatial: u32,
+    pub expressive_slow_spatial: u32,
+    pub expressive_fast_effects: u32,
+    pub expressive_default_effects: u32,
+    pub expressive_slow_effects: u32,
+}
+
+impl Default for AppearanceAnimDurationsConfig {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            small: 200,
+            normal: 400,
+            large: 600,
+            extra_large: 1000,
+            expressive_fast_spatial: 350,
+            expressive_default_spatial: 500,
+            expressive_slow_spatial: 650,
+            expressive_fast_effects: 150,
+            expressive_default_effects: 200,
+            expressive_slow_effects: 300,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct AppearanceAnimCurvesConfig {
+    pub emphasized: Vec<f64>,
+    pub emphasized_accel: Vec<f64>,
+    pub emphasized_decel: Vec<f64>,
+    pub standard: Vec<f64>,
+    pub standard_accel: Vec<f64>,
+    pub standard_decel: Vec<f64>,
+    pub expressive_fast_spatial: Vec<f64>,
+    pub expressive_default_spatial: Vec<f64>,
+    pub expressive_slow_spatial: Vec<f64>,
+    pub expressive_fast_effects: Vec<f64>,
+    pub expressive_default_effects: Vec<f64>,
+    pub expressive_slow_effects: Vec<f64>,
+}
+
+impl Default for AppearanceAnimCurvesConfig {
+    fn default() -> Self {
+        Self {
+            emphasized: vec![
+                0.05,
+                0.0,
+                2.0 / 15.0,
+                0.06,
+                1.0 / 6.0,
+                0.4,
+                5.0 / 24.0,
+                0.82,
+                0.25,
+                1.0,
+                1.0,
+                1.0,
+            ],
+            emphasized_accel: vec![0.3, 0.0, 0.8, 0.15, 1.0, 1.0],
+            emphasized_decel: vec![0.05, 0.7, 0.1, 1.0, 1.0, 1.0],
+            standard: vec![0.2, 0.0, 0.0, 1.0, 1.0, 1.0],
+            standard_accel: vec![0.3, 0.0, 1.0, 1.0, 1.0, 1.0],
+            standard_decel: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            expressive_fast_spatial: vec![0.42, 1.67, 0.21, 0.9, 1.0, 1.0],
+            expressive_default_spatial: vec![0.38, 1.21, 0.22, 1.0, 1.0, 1.0],
+            expressive_slow_spatial: vec![0.39, 1.29, 0.35, 0.98, 1.0, 1.0],
+            expressive_fast_effects: vec![0.31, 0.94, 0.34, 1.0, 1.0, 1.0],
+            expressive_default_effects: vec![0.34, 0.8, 0.34, 1.0, 1.0, 1.0],
+            expressive_slow_effects: vec![0.34, 0.88, 0.34, 1.0, 1.0, 1.0],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct AppearanceAnimConfig {
     pub enabled: bool,
+    pub durations: AppearanceAnimDurationsConfig,
+    pub curves: AppearanceAnimCurvesConfig,
+}
+
+impl AppearanceAnimConfig {
+    /// Returns the scaled duration in ms, collapsing to `0` when animations are disabled.
+    #[must_use]
+    pub fn effective_duration_ms(&self, base_ms: u32) -> u32 {
+        if !self.enabled {
+            return 0;
+        }
+        let scale = if self.durations.scale.is_finite() {
+            self.durations.scale.clamp(0.0, 10.0)
+        } else {
+            1.0
+        };
+        (f64::from(base_ms) * scale).round().max(0.0) as u32
+    }
 }
 
 impl Default for AppearanceAnimConfig {
     fn default() -> Self {
-        Self { enabled: true }
+        Self {
+            enabled: true,
+            durations: AppearanceAnimDurationsConfig::default(),
+            curves: AppearanceAnimCurvesConfig::default(),
+        }
     }
 }
 

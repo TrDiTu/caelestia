@@ -56,6 +56,10 @@ pub enum BridgeCommand {
         exclusive_zone: i32,
     },
     RequestRedraw(SurfaceId),
+    SetAnimationActive {
+        id: SurfaceId,
+        active: bool,
+    },
     CloseSurface(SurfaceId),
     Exit,
 }
@@ -89,6 +93,11 @@ pub trait ShellProgram {
         _height: u32,
         _scale: i32,
     ) -> Vec<BridgeCommand> {
+        Vec::new()
+    }
+
+    /// Called on compositor `wl_surface.frame` callback while animation is active for `surface`.
+    fn on_frame(&mut self, _surface: SurfaceId, _now: std::time::Instant) -> Vec<BridgeCommand> {
         Vec::new()
     }
 

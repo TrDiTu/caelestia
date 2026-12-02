@@ -1,5 +1,7 @@
 //! End-to-end integration tests for `Dashboard` + `DrawerRegistry` + `ShellState` + `ShellApp`.
 
+use std::time::{Duration, Instant};
+
 use caelestia_config::schema::ConfigRoot;
 use caelestia_config::theme::Scheme;
 use caelestia_core::ipc::IpcRequest;
@@ -13,7 +15,8 @@ use caelestia_wayland::{
 
 #[test]
 fn dashboard_lifecycle_via_shell_state_and_drawer_registry() {
-    let cfg = ConfigRoot::default();
+    let mut cfg = ConfigRoot::default();
+    cfg.appearance.anim.enabled = false;
     let mut state = ShellState::new(cfg, Scheme::fallback_dark());
 
     assert!(state.open_panels.contains(&PanelKind::Drawers));
@@ -33,10 +36,17 @@ fn dashboard_lifecycle_via_shell_state_and_drawer_registry() {
         args: Vec::new(),
     });
     assert!(resp.ok);
-    let cmds = match msg {
+    let mut cmds = match msg {
         Some(m) => state.update(m),
         None => panic!("expected IPC ShellMsg"),
     };
+    let base_t = Instant::now();
+    for step in 1..=120 {
+        cmds.extend(state.tick_animations(base_t + Duration::from_millis(step * 16)));
+        if !state.motion.has_active() {
+            break;
+        }
+    }
     let drawers_id = PanelKind::Drawers.surface_id();
     assert!(cmds.iter().any(|c| matches!(
         c,
@@ -63,10 +73,16 @@ fn dashboard_lifecycle_via_shell_state_and_drawer_registry() {
     assert_eq!(state.dashboard_blob_uniforms(1920.0, 1080.0).rect_count, 1);
 
     // Fullscreen suppresses Dashboard in DrawerRegistry and sets InputRegion empty
-    let fs_cmds = state.update(ShellMsg::FullscreenChanged {
+    let mut fs_cmds = state.update(ShellMsg::FullscreenChanged {
         screen: "default".into(),
         actual_fullscreen: true,
     });
+    for step in 121..=240 {
+        fs_cmds.extend(state.tick_animations(base_t + Duration::from_millis(step * 16)));
+        if !state.motion.has_active() {
+            break;
+        }
+    }
     assert_eq!(
         state
             .drawer_registry

@@ -102,15 +102,14 @@ impl DrawerRegistry {
         }
     }
 
-    /// Computes a drawer's [`PanelRegion`] using global screen bounds, `side_column_width`,
-    /// and descriptor `radius`/`deform_scale` (`Panels.qml` lines 327-335).
+    /// Computes a drawer's [`PanelRegion`] at an explicit `offset_scale` (`0.0` = open, `1.0` = closed).
     #[must_use]
-    pub fn solve_panel_region(
+    pub fn solve_panel_region_at_offset(
         &self,
         screen_name: &str,
         id: DrawerId,
         ctx: &RegistryScreenContext,
-        open: bool,
+        offset_scale: f32,
         panel_size: (f32, f32),
     ) -> PanelRegion {
         let desc = self.descriptors.iter().find(|d| d.id == id);
@@ -135,12 +134,20 @@ impl DrawerRegistry {
             }
         };
 
-        let (x, y) = match edge {
+        let (base_x, base_y) = match edge {
             DrawerEdge::Top => (centered_x(), 0.0),
             DrawerEdge::Bottom => (centered_x(), (usable_h - h).max(0.0)),
             DrawerEdge::Right => ((usable_w - w).max(0.0), ((usable_h - h) * 0.5).max(0.0)),
             DrawerEdge::Left => (0.0, ((usable_h - h) * 0.5).max(0.0)),
             DrawerEdge::Floating => (centered_x(), ((usable_h - h) * 0.5).max(0.0)),
+        };
+
+        let (x, y) = match edge {
+            DrawerEdge::Top => (base_x, base_y - h * offset_scale),
+            DrawerEdge::Bottom => (base_x, base_y + h * offset_scale),
+            DrawerEdge::Left => (base_x - w * offset_scale, base_y),
+            DrawerEdge::Right => (base_x + w * offset_scale, base_y),
+            DrawerEdge::Floating => (base_x, base_y),
         };
 
         PanelRegion {
@@ -150,10 +157,30 @@ impl DrawerRegistry {
             height: h,
             non_anim_width: w,
             non_anim_height: h,
-            offset_scale: if open { 0.0 } else { 1.0 },
-            visible: open,
+            offset_scale,
+            visible: offset_scale < 1.0,
             radius,
             deform_scale,
         }
+    }
+
+    /// Computes a drawer's [`PanelRegion`] using global screen bounds, `side_column_width`,
+    /// and descriptor `radius`/`deform_scale` (`Panels.qml` lines 327-335).
+    #[must_use]
+    pub fn solve_panel_region(
+        &self,
+        screen_name: &str,
+        id: DrawerId,
+        ctx: &RegistryScreenContext,
+        open: bool,
+        panel_size: (f32, f32),
+    ) -> PanelRegion {
+        self.solve_panel_region_at_offset(
+            screen_name,
+            id,
+            ctx,
+            if open { 0.0 } else { 1.0 },
+            panel_size,
+        )
     }
 }

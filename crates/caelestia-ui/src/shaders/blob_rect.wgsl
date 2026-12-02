@@ -32,5 +32,10 @@ fn fs_main(@builtin(position) frag_coord: vec4<f32>) -> @location(0) vec4<f32> {
     let wave = sin(p.x * 0.05) * u.deform;
     let d = sd_rounded_box(p + vec2<f32>(0.0, wave), half_size, u.radius);
     let alpha = (1.0 - smoothstep(-1.0, 1.0, d)) * u.color.a;
-    return vec4<f32>(u.color.rgb, alpha);
+    let rgb = vec3<f32>(
+        select(pow((u.color.r + 0.055) / 1.055, 2.4), u.color.r / 12.92, u.color.r <= 0.04045),
+        select(pow((u.color.g + 0.055) / 1.055, 2.4), u.color.g / 12.92, u.color.g <= 0.04045),
+        select(pow((u.color.b + 0.055) / 1.055, 2.4), u.color.b / 12.92, u.color.b <= 0.04045),
+    );
+    return vec4<f32>(rgb, alpha);
 }

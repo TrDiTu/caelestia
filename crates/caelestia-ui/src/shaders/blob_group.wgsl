@@ -66,11 +66,28 @@ fn fs_main(@builtin(position) frag_coord: vec4<f32>) -> @location(0) vec4<f32> {
         let center = rect.bounds.xy + rect.bounds.zw * 0.5;
         let half_size = rect.bounds.zw * 0.5;
         let p = frag_coord.xy - center;
-        let wave = sin(p.x * 0.05) * rect.deform.x;
-        let d_rect = sd_rounded_box_4(p + vec2<f32>(0.0, wave), half_size, rect.radii);
+        let inv_dm = mat2x2<f32>(rect.deform.xy, rect.deform.zw);
+        let p_deformed = inv_dm * p;
+        let d_rect = sd_rounded_box_4(p_deformed, half_size, rect.radii);
         d = smin(d, d_rect, u.smoothing);
     }
 
     let alpha = (1.0 - smoothstep(-1.0, 1.0, d)) * u.color.a;
-    return vec4<f32>(u.color.rgb, alpha);
+    let rgb = srgb_to_linear(u.color.rgb);
+    return vec4<f32>(rgb, alpha);
+}
+
+fn srgb_to_linear_c(c: f32) -> f32 {
+    if c <= 0.04045 {
+        return c / 12.92;
+    }
+    return pow((c + 0.055) / 1.055, 2.4);
+}
+
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        srgb_to_linear_c(c.r),
+        srgb_to_linear_c(c.g),
+        srgb_to_linear_c(c.b),
+    );
 }

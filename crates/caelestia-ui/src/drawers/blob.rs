@@ -43,7 +43,7 @@ impl DrawerRegistry {
                                 r.height,
                             ],
                             radii: [r.radius; 4],
-                            deform: [r.deform_scale, 0.0, 0.0, 0.0],
+                            deform: st.inv_deform,
                         };
                         count += 1;
                     }

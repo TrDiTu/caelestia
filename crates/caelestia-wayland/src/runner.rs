@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::ptr::NonNull;
+use std::time::Instant;
 
 use calloop::EventLoop;
 use calloop_wayland_source::WaylandSource;
@@ -58,6 +59,8 @@ struct SurfaceEntry {
     cursor: mouse::Cursor,
     dirty: bool,
     configured: bool,
+    animating: bool,
+    pending_frame_callback: bool,
 }
 
 impl SurfaceEntry {
@@ -76,6 +79,8 @@ impl SurfaceEntry {
             cursor: mouse::Cursor::Unavailable,
             dirty: false,
             configured: false,
+            animating: false,
+            pending_frame_callback: false,
         }
     }
 }
@@ -231,6 +236,20 @@ impl<P: ShellProgram + 'static> BridgeState<P> {
                         entry.dirty = true;
                     }
                 }
+                BridgeCommand::SetAnimationActive { id, active } => {
+                    if let Some(entry) = self.surfaces.get_mut(&id) {
+                        let was_animating = entry.animating;
+                        entry.animating = active;
+                        if active
+                            && !was_animating
+                            && entry.configured
+                            && entry.spec.visible
+                            && !entry.pending_frame_callback
+                        {
+                            entry.dirty = true;
+                        }
+                    }
+                }
                 BridgeCommand::CloseSurface(id) => {
                     if let Some(mut entry) = self.surfaces.remove(&id) {
                         let proto_id = entry.layer_surface.wl_surface().id().protocol_id();
@@ -351,12 +370,18 @@ impl<P: ShellProgram + 'static> BridgeState<P> {
                 (self.compositor.as_mut(), entry.wgpu_surface.as_mut())
             {
                 let wl_surf = entry.layer_surface.wl_surface();
+                let need_frame_cb = entry.animating && !entry.pending_frame_callback;
                 if comp
                     .present(renderer, wgpu_surf, viewport, Color::TRANSPARENT, || {
-                        wl_surf.frame(&self.qh, FrameCallbackData(wl_surf.clone()));
+                        if need_frame_cb {
+                            wl_surf.frame(&self.qh, FrameCallbackData(wl_surf.clone()));
+                        }
                     })
                     .is_ok()
                 {
+                    if need_frame_cb {
+                        entry.pending_frame_callback = true;
+                    }
                     presented_cmds.extend(self.program.on_presented(id));
                 }
             }
@@ -481,9 +506,24 @@ impl<P: ShellProgram + 'static> CompositorHandler for BridgeState<P> {
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _surface: &wl_surface::WlSurface,
+        surface: &wl_surface::WlSurface,
         _time: u32,
     ) {
+        let Some(id) = self.surface_id_for_wl(surface) else {
+            return;
+        };
+        let mut active = false;
+        if let Some(entry) = self.surfaces.get_mut(&id) {
+            entry.pending_frame_callback = false;
+            active = entry.animating && entry.spec.visible;
+            if active {
+                entry.dirty = true;
+            }
+        }
+        if active {
+            let cmds = self.program.on_frame(id, Instant::now());
+            self.apply_commands(cmds);
+        }
     }
 
     fn surface_enter(

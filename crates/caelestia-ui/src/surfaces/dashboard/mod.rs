@@ -36,7 +36,7 @@ pub fn drawer_descriptor(config: &ConfigRoot) -> DrawerDescriptor {
         show_on_hover: config.dashboard.show_on_hover,
         drag_threshold: config.dashboard.clamped_drag_threshold(),
         radius: tokens.rounding_extra_large,
-        deform_scale: 0.1 * config.appearance.deform_scale as f32,
+        deform_scale: (0.1 * config.appearance.deform_scale as f32) / 10000.0,
     }
 }
 

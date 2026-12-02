@@ -135,6 +135,7 @@ pub struct DrawerRuntimeState {
     pub pinned: bool,
     pub suspended: bool,
     pub region: PanelRegion,
+    pub inv_deform: [f32; 4],
 }
 
 impl Default for DrawerRuntimeState {
@@ -147,6 +148,7 @@ impl Default for DrawerRuntimeState {
                 offset_scale: 1.0,
                 ..Default::default()
             },
+            inv_deform: [1.0, 0.0, 0.0, 1.0],
         }
     }
 }
