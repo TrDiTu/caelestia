@@ -39,23 +39,23 @@ Item {
 
         Resource {
             icon: "memory"
-            value: Cpu.percentage
+            source: Cpu.percentage
         }
 
         Resource {
             icon: "memory_alt"
-            value: Memory.percentage
+            source: Memory.percentage
             fgColour: Colours.palette.m3tertiary
         }
 
         Resource {
             icon: "hard_disk"
-            value: Storage.percentage
+            source: Storage.percentage
             fgColour: Colours.palette.m3secondary
         }
     }
 
-    component Resource: CircularProgress {
+    component Resource: ResourceProgress {
         id: res
 
         required property string icon
@@ -63,10 +63,6 @@ Item {
         Layout.fillHeight: true
         implicitSize: height
         strokeWidth: Tokens.sizes.dashboard.resourceProgressThickness
-
-        Behavior on clampedVal {
-            Anim {}
-        }
 
         MaterialIcon {
             anchors.centerIn: parent

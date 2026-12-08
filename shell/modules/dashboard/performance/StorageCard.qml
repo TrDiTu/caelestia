@@ -40,16 +40,12 @@ StyledRect {
             Layout.alignment: Qt.AlignHCenter
             spacing: Tokens.spacing.large
 
-            CircularProgress {
+            ResourceProgress {
                 fgColour: root.accent
-                value: root.percentage
+                source: root.percentage
                 implicitSize: usageColumn.implicitHeight + thickness + Tokens.padding.large * 2
                 startAngle: -225
                 sweepAngle: 270
-
-                Behavior on clampedVal {
-                    Anim {}
-                }
 
                 ColumnLayout {
                     id: usageColumn

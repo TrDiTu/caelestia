@@ -129,46 +129,69 @@ Item {
         }
     }
 
+    // Nothing playing and every level settled: only the slow idle spin and
+    // breath are left. FrameAnimation would still repaint the window on every
+    // vsync (144/s here) for them, which measured ~11% of the iGPU with the
+    // dashboard just sitting open; 20 steps a second look the same.
+    readonly property bool idle: !root.hasAudio && !root.isPlaying
+        && root.smoothBass < 0.001 && root.smoothEnergy < 0.001 && root.beatPulse <= 0
+    readonly property bool animating: root.visible && root.active && Tokens.anim.enabled
+
+    function step(dt: real): void {
+        root.lastMorphTime += dt * 1000.0;
+        const active = root.hasAudio && (root.isPlaying || root.rawBass > 0.04);
+
+        const targetBass = active ? root.rawBass : 0.0;
+        const targetEnergy = active ? root.rawEnergy : 0.0;
+
+        const attackRate = 20.0;
+        const decayRate = active ? 4.0 : 6.0;
+        const bassRate = targetBass > root.smoothBass ? attackRate : decayRate;
+        const energyRate = targetEnergy > root.smoothEnergy ? attackRate : decayRate;
+        root.smoothBass += (targetBass - root.smoothBass) * Math.min(1.0, bassRate * dt);
+        root.smoothEnergy += (targetEnergy - root.smoothEnergy) * Math.min(1.0, energyRate * dt);
+
+        const breathSpeed = active
+            ? ((root.currentBpm / 120.0) * (0.6 + root.smoothEnergy * 2.0))
+            : 0.4;
+        root.breathPhase = (root.breathPhase + dt * breathSpeed * 2.0 * Math.PI) % (2.0 * Math.PI);
+
+        root.beatPulse = Math.max(0.0, root.beatPulse - dt * 4.5);
+
+        if (active) {
+            const tempoSpin = (root.currentBpm / 60.0) * 30.0;
+            const bassSpin = root.smoothBass * 70.0;
+            root.baseRotation = (root.baseRotation + (tempoSpin + bassSpin) * dt) % 360.0;
+        } else {
+            root.baseRotation = (root.baseRotation + 8.0 * dt) % 360.0;
+        }
+
+        if (!active && root.lastMorphTime > 2500.0 && materialShape.shape !== MaterialShape.Circle) {
+            materialShape.shape = MaterialShape.Circle;
+            root.lastMorphTime = 0.0;
+        }
+    }
+
     FrameAnimation {
         id: frameAnim
 
         // The whole visualiser is decoration: no frames, no spin, no swell.
-        running: root.visible && root.active && Tokens.anim.enabled
+        running: root.animating && !root.idle
 
+        onTriggered: root.step(Math.min(frameTime, 0.05))
+    }
+
+    Timer {
+        property double last: 0
+
+        interval: 50
+        repeat: true
+        running: root.animating && root.idle
+        onRunningChanged: last = Date.now()
         onTriggered: {
-            const dt = Math.min(frameTime, 0.05);
-            root.lastMorphTime += dt * 1000.0;
-            const active = root.hasAudio && (root.isPlaying || root.rawBass > 0.04);
-
-            const targetBass = active ? root.rawBass : 0.0;
-            const targetEnergy = active ? root.rawEnergy : 0.0;
-
-            const attackRate = 20.0;
-            const decayRate = active ? 4.0 : 6.0;
-            const bassRate = targetBass > root.smoothBass ? attackRate : decayRate;
-            const energyRate = targetEnergy > root.smoothEnergy ? attackRate : decayRate;
-            root.smoothBass += (targetBass - root.smoothBass) * Math.min(1.0, bassRate * dt);
-            root.smoothEnergy += (targetEnergy - root.smoothEnergy) * Math.min(1.0, energyRate * dt);
-
-            const breathSpeed = active
-                ? ((root.currentBpm / 120.0) * (0.6 + root.smoothEnergy * 2.0))
-                : 0.4;
-            root.breathPhase = (root.breathPhase + dt * breathSpeed * 2.0 * Math.PI) % (2.0 * Math.PI);
-
-            root.beatPulse = Math.max(0.0, root.beatPulse - dt * 4.5);
-
-            if (active) {
-                const tempoSpin = (root.currentBpm / 60.0) * 30.0;
-                const bassSpin = root.smoothBass * 70.0;
-                root.baseRotation = (root.baseRotation + (tempoSpin + bassSpin) * dt) % 360.0;
-            } else {
-                root.baseRotation = (root.baseRotation + 8.0 * dt) % 360.0;
-            }
-
-            if (!active && root.lastMorphTime > 2500.0 && materialShape.shape !== MaterialShape.Circle) {
-                materialShape.shape = MaterialShape.Circle;
-                root.lastMorphTime = 0.0;
-            }
+            const now = Date.now();
+            root.step(Math.min((now - last) / 1000.0, 0.1));
+            last = now;
         }
     }
 

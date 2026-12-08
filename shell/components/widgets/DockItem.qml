@@ -84,7 +84,14 @@ Item {
     // Both the item's own hover state and the state layer's enter report the
     // pointer arriving, so the decision to open the preview lives in one place.
     function openDockHover(): void {
+        // Deferred from onIsHoveredChanged: re-check, the pointer may have moved on.
+        if (!root.isHovered)
+            return;
         if (!root.popouts || root.popouts.hoverSuppressed)
+            return;
+        // Already showing this item: rewriting dockModel would only re-run every
+        // binding that depends on it.
+        if (root.popouts.hasCurrent && root.popouts.currentName === "dockhover" && root.popouts.dockModel === root.modelData)
             return;
         if (root.popouts.hasCurrent && root.popouts.currentName === "dockcontext")
             return;
@@ -97,9 +104,12 @@ Item {
         root.popouts.hasCurrent = true;
     }
 
+    // Opening the popout moves the bar's layout, which re-evaluates isHovered
+    // on every delegate. Doing it synchronously from inside the isHovered
+    // binding is what Qt reported as a binding loop; defer it a tick.
     onIsHoveredChanged: {
         if (root.isHovered)
-            root.openDockHover();
+            Qt.callLater(root.openDockHover);
     }
 
     width: root.isHorizontal ? Math.round(root.baseWidth * root.currentScale) : root.baseWidth

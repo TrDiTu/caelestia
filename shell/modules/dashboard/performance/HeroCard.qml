@@ -52,7 +52,7 @@ StyledRect {
         onTriggered: root.usageBand = root.bandFor(root.usage)
     }
 
-    CircularProgress {
+    ResourceProgress {
         id: tempProg
 
         anchors.left: parent.left
@@ -64,11 +64,7 @@ StyledRect {
         spacing: Tokens.spacing.extraSmall
         strokeWidth: Tokens.padding.extraSmall
         implicitSize: Math.max(icon.implicitWidth, icon.implicitHeight) + Tokens.padding.medium * 2
-        value: root.usage
-
-        Behavior on clampedVal {
-            Anim {}
-        }
+        source: root.usage
 
         MaterialIcon {
             id: icon

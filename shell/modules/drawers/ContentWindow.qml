@@ -300,6 +300,12 @@ StyledWindow {
         property bool warming: false
         property real _maxBorder: Math.max(1, Math.min(root.width, root.height) * 0.15)
         property real bgScale: 1.0 + (dynamicBorderThickness / _maxBorder) * 0.1
+        // The masked copy below only differs from the plain wallpaper under it
+        // when it is blurred. Without blur it repainted the same pixels through
+        // three extra fullscreen passes (source texture, mask, effect) plus this
+        // item's layer, every frame of the overview animation: ~40% of its GPU
+        // time on an iGPU.
+        readonly property bool blurBorder: GlobalConfig.appearance.blur && GlobalConfig.overview.enableOverviewBlur
 
         onActiveChanged: {
             if (active)
@@ -308,7 +314,9 @@ StyledWindow {
 
         anchors.fill: parent
         visible: active || opacity > 0
-        layer.enabled: true
+        // With blur, the layer flattens the plain and the blurred copy for the
+        // fade and caches the blur: keep it. Without blur there is one item left.
+        layer.enabled: blurBorder
         opacity: warming ? 0.004 : ((visibilities.overview && wallpaperLoader.status === Loader.Ready) ? 1 : 0)
 
         Behavior on opacity { NumberAnimation { duration: overviewWallpaperLayer.warming ? 0 : animConfig.wallpaperDuration; easing.type: animConfig.easingType } }
@@ -357,6 +365,7 @@ StyledWindow {
             id: maskContainer
 
             anchors.fill: parent
+            visible: overviewWallpaperLayer.blurBorder
 
             BlobGroup {
                 id: overviewBlurMask
@@ -378,21 +387,24 @@ StyledWindow {
         ShaderEffectSource {
             id: overviewWallpaperSource
 
-            sourceItem: scaledWallpaperContainer
+            sourceItem: overviewWallpaperLayer.blurBorder ? scaledWallpaperContainer : null
+            live: overviewWallpaperLayer.blurBorder
             anchors.fill: parent
             hideSource: false
             visible: false
         }
         MultiEffect {
             anchors.fill: parent
+            visible: overviewWallpaperLayer.blurBorder
             source: overviewWallpaperSource
             autoPaddingEnabled: false
             maskEnabled: true
             maskSource: ShaderEffectSource {
-                sourceItem: maskContainer
+                sourceItem: overviewWallpaperLayer.blurBorder ? maskContainer : null
+                live: overviewWallpaperLayer.blurBorder
                 hideSource: true
             }
-            blurEnabled: GlobalConfig.appearance.blur && GlobalConfig.overview.enableOverviewBlur
+            blurEnabled: overviewWallpaperLayer.blurBorder
             blurMax: 64
             blur: 1.0
         }

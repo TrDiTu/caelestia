@@ -71,21 +71,38 @@ StyledRect {
                 Connections {
                     function onValuesChanged(): void {
                         sparkline.targetMax = Math.max(NetworkUsage.downloadBuffer.maximum, NetworkUsage.uploadBuffer.maximum, 1024);
-                        slideAnim.restart();
+                        slideAnim.begin();
                     }
 
                     target: NetworkUsage.downloadBuffer
                 }
 
-                NumberAnimation {
+                // The slide lasts exactly one update interval and restarts on every
+                // update, so it never stops: as a NumberAnimation it repainted the
+                // shell window on every vsync (~130/s on a 144 Hz panel, ~30% of
+                // the iGPU) for as long as this tab was open. A linear scroll of a
+                // small graph reads the same stepped at 30 Hz.
+                Timer {
                     id: slideAnim
 
-                    target: sparkline
-                    property: "slideProgress"
-                    from: 0
-                    to: 1
-                    easing.type: Easing.Linear
-                    duration: GlobalConfig.dashboard.resourceUpdateInterval
+                    property double startedAt: 0
+                    readonly property int duration: Math.max(1, GlobalConfig.dashboard.resourceUpdateInterval)
+
+                    function begin(): void {
+                        startedAt = Date.now();
+                        sparkline.slideProgress = 0;
+                        if (Tokens.anim.enabled && sparkline.visible)
+                            restart();
+                    }
+
+                    interval: 33
+                    repeat: true
+                    onTriggered: {
+                        const p = Math.min(1, (Date.now() - startedAt) / duration);
+                        sparkline.slideProgress = p;
+                        if (p >= 1)
+                            stop();
+                    }
                 }
 
                 Behavior on smoothMax {
